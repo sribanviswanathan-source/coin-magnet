@@ -81,6 +81,7 @@ const CONFIG = Object.freeze({
 
 const dom = {
   canvas: document.getElementById('gameCanvas'),
+  coins: document.getElementById('coinsDisplay'),
   score: document.getElementById('scoreDisplay'),
   bestScore: document.getElementById('bestScoreDisplay'),
   startOverlay: document.getElementById('startOverlay'),
@@ -94,6 +95,8 @@ const state = {
   phase: 'menu', // 'menu' | 'playing'
   score: 0,
   bestScore: 0,
+  coinsCollected: 0,
+  totalCoins: CONFIG.coins.layout.length,
   dpr: 1,
   lastTimestamp: 0,
   deltaTime: 0,
@@ -707,14 +710,35 @@ function createAmbientParticles() {
 }
 
 /**
+ * Trigger a brief arcade pop animation on a HUD pill element.
+ */
+function pulseHudElement(el) {
+  const pill = el ? el.closest('.hud-pill') : null;
+  if (!pill) {
+    return;
+  }
+  pill.classList.remove('is-bump');
+  void pill.offsetWidth; // Force reflow so rapid pickups replay the animation
+  pill.classList.add('is-bump');
+}
+
+/**
  * Update HUD elements from the current game state.
  */
-function updateHud() {
+function updateHud(animate = false) {
+  if (dom.coins) {
+    dom.coins.textContent = `${state.coinsCollected}/${state.totalCoins}`;
+  }
   if (dom.score) {
     dom.score.textContent = String(state.score);
   }
   if (dom.bestScore) {
     dom.bestScore.textContent = String(state.bestScore);
+  }
+
+  if (animate) {
+    pulseHudElement(dom.coins);
+    pulseHudElement(dom.score);
   }
 }
 
@@ -729,9 +753,11 @@ function setPhase(nextPhase) {
 
   if (!isMenu) {
     state.score = 0;
+    state.coinsCollected = 0;
     state.player = createPlayer();
     clampPlayerToBounds(state.player);
     state.coins = createCoins();
+    state.totalCoins = state.coins.length;
     state.collectEffects = [];
     state.floatingTexts = [];
     updateHud();
@@ -812,6 +838,7 @@ function checkCoinCollisions() {
 
     if (dx * dx + dy * dy <= hitDistance * hitDistance) {
       coin.collected = true;
+      state.coinsCollected += 1;
       state.score += coin.value;
       if (state.score > state.bestScore) {
         state.bestScore = state.score;
@@ -823,7 +850,7 @@ function checkCoinCollisions() {
 
   if (collectedAny) {
     state.coins = state.coins.filter((coin) => !coin.collected);
-    updateHud();
+    updateHud(true);
   }
 }
 

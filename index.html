@@ -31,11 +31,22 @@
       </div>
 
       <div class="hud" id="hud" aria-label="Game status">
-        <div class="hud-pill hud-pill--score">
+        <div class="hud-pill hud-pill--coins" aria-label="Collected coins">
+          <span class="hud-icon" aria-hidden="true">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none">
+              <circle cx="10" cy="10" r="8" fill="#facc15" stroke="#fef08a" stroke-width="1.5"/>
+              <circle cx="10" cy="10" r="5.2" stroke="#b45309" stroke-width="1"/>
+              <text x="10" y="13.2" text-anchor="middle" fill="#854d0e" font-size="8.5" font-weight="900" font-family="system-ui, sans-serif">$</text>
+            </svg>
+          </span>
+          <span class="hud-label">Coins</span>
+          <strong class="hud-value" id="coinsDisplay">0/15</strong>
+        </div>
+        <div class="hud-pill hud-pill--score" aria-label="Current score">
           <span class="hud-label">Score</span>
           <strong class="hud-value" id="scoreDisplay">0</strong>
         </div>
-        <div class="hud-pill hud-pill--best">
+        <div class="hud-pill hud-pill--best" aria-label="Best score">
           <span class="hud-label">Best</span>
           <strong class="hud-value" id="bestScoreDisplay">0</strong>
         </div>
