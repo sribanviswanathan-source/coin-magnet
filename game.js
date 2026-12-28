@@ -12,6 +12,13 @@ const CONFIG = Object.freeze({
   gridSize: 40,
   ambientParticleCount: 24,
   frameInset: 18,
+  player: Object.freeze({
+    radius: 28,
+    magnetRadius: 112,
+    speed: 320,
+    startX: 400,
+    startY: 300,
+  }),
   // Symmetric decorative metallic platforms (kept cool-toned for foreground clarity)
   platforms: Object.freeze([
     Object.freeze({ x: 86, y: 152, w: 164, h: 18 }),
@@ -71,7 +78,40 @@ const state = {
   isRunning: false,
   particles: [],
   envCanvas: null,
+  player: null,
 };
+
+/**
+ * Create or reset the player magnet entity at the center of the arena,
+ * ready for movement controls and magnetic attraction mechanics.
+ */
+function createPlayer() {
+  const { startX, startY, radius, magnetRadius, speed } = CONFIG.player;
+  return {
+    x: startX,
+    y: startY,
+    vx: 0,
+    vy: 0,
+    radius,
+    magnetRadius,
+    speed,
+    angle: 0,
+  };
+}
+
+/**
+ * Keep the player magnet fully inside the glowing arena border.
+ * Ready to be called each frame once movement input is enabled.
+ */
+function clampPlayerToBounds(player) {
+  const minX = CONFIG.frameInset + player.radius;
+  const maxX = CONFIG.width - CONFIG.frameInset - player.radius;
+  const minY = CONFIG.frameInset + player.radius;
+  const maxY = CONFIG.height - CONFIG.frameInset - player.radius;
+
+  player.x = Math.max(minX, Math.min(maxX, player.x));
+  player.y = Math.max(minY, Math.min(maxY, player.y));
+}
 
 /**
  * Draw a rounded rectangle path compatible with all modern browsers.
@@ -662,27 +702,157 @@ function drawAmbientParticles() {
 }
 
 /**
- * Draw active scene overlay notice until gameplay entities are added.
+ * Draw the main player character: a powerful metallic horseshoe magnet
+ * with dual-pole coloring, brushed-steel tips, and a live field aura.
  */
-function drawActiveSceneOverlay() {
-  const centerX = CONFIG.width / 2;
-  const centerY = CONFIG.height / 2;
-  const pulse = 0.72 + 0.28 * Math.sin(state.elapsedTime * 2.8);
+function drawPlayerMagnet() {
+  const player = state.player;
+  if (!player) {
+    return;
+  }
+
+  const t = state.elapsedTime;
+  const bobY = Math.sin(t * 2.8) * 3;
+  const drawX = player.x;
+  const drawY = player.y + bobY;
 
   ctx.save();
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
+  ctx.translate(drawX, drawY);
 
-  ctx.fillStyle = CONFIG.colors.title;
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.7)';
-  ctx.shadowBlur = 12;
-  ctx.font = '900 32px system-ui, -apple-system, sans-serif';
-  ctx.fillText('ARENA ONLINE', centerX, centerY - 76);
+  // Subtle magnetic pull-zone aura (dashed rotating ring + soft inner glow)
+  const auraGrad = ctx.createRadialGradient(0, 0, 12, 0, 0, player.magnetRadius);
+  auraGrad.addColorStop(0, 'rgba(56, 189, 248, 0.16)');
+  auraGrad.addColorStop(0.55, 'rgba(56, 189, 248, 0.06)');
+  auraGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+  ctx.fillStyle = auraGrad;
+  ctx.beginPath();
+  ctx.arc(0, 0, player.magnetRadius, 0, Math.PI * 2);
+  ctx.fill();
 
-  ctx.globalAlpha = pulse;
-  ctx.fillStyle = CONFIG.colors.subtitle;
-  ctx.font = '500 16px system-ui, -apple-system, sans-serif';
-  ctx.fillText('Environment ready — magnet, coins & hazards next', centerX, centerY + 76);
+  ctx.save();
+  ctx.rotate(t * 0.45);
+  ctx.setLineDash([8, 12]);
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.34)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, player.magnetRadius, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // Apply facing/tilt angle (prepared for directional movement banking)
+  ctx.rotate(player.angle);
+
+  // Grounded drop shadow beneath the magnet
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+  ctx.beginPath();
+  ctx.ellipse(0, 28 - bobY * 0.35, 24, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Horseshoe magnet geometry (open upward)
+  const armOuter = 24;
+  const armThickness = 11.5;
+  const arcCenterY = 4;
+  const armTopY = -20;
+  const capHeight = 10;
+
+  // Clip helper path for the full U-shape silhouette
+  const drawBodyPath = () => {
+    ctx.beginPath();
+    ctx.arc(0, arcCenterY, armOuter, 0, Math.PI, false);
+    ctx.lineTo(-armOuter, armTopY);
+    ctx.lineTo(-(armOuter - armThickness), armTopY);
+    ctx.lineTo(-(armOuter - armThickness), arcCenterY);
+    ctx.arc(0, arcCenterY, armOuter - armThickness, Math.PI, 0, true);
+    ctx.lineTo(armOuter - armThickness, armTopY);
+    ctx.lineTo(armOuter, armTopY);
+    ctx.closePath();
+  };
+
+  // Outer drop glow for strong foreground readability
+  ctx.save();
+  ctx.shadowColor = 'rgba(56, 189, 248, 0.45)';
+  ctx.shadowBlur = 16;
+  drawBodyPath();
+  ctx.fillStyle = '#0f172a';
+  ctx.fill();
+  ctx.restore();
+
+  // Clip inside the horseshoe body to paint dual metallic North/South halves
+  ctx.save();
+  drawBodyPath();
+  ctx.clip();
+
+  // Left arm – metallic crimson-red (North pole)
+  const redGrad = ctx.createLinearGradient(-armOuter, armTopY, 0, arcCenterY + armOuter);
+  redGrad.addColorStop(0, '#ff4d6d');
+  redGrad.addColorStop(0.5, '#e11d48');
+  redGrad.addColorStop(1, '#9f1239');
+  ctx.fillStyle = redGrad;
+  ctx.fillRect(-armOuter - 2, armTopY - 2, armOuter + 2, armOuter - armTopY + 6);
+
+  // Right arm – metallic cobalt-blue (South pole)
+  const blueGrad = ctx.createLinearGradient(0, armTopY, armOuter, arcCenterY + armOuter);
+  blueGrad.addColorStop(0, '#38bdf8');
+  blueGrad.addColorStop(0.5, '#2563eb');
+  blueGrad.addColorStop(1, '#1e3a8a');
+  ctx.fillStyle = blueGrad;
+  ctx.fillRect(0, armTopY - 2, armOuter + 2, armOuter - armTopY + 6);
+
+  // Brushed chrome/steel center divider ring seam
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+  ctx.fillRect(-1.5, arcCenterY + armOuter - armThickness - 1, 3, armThickness + 3);
+
+  // Brushed metallic silver pole caps
+  const capGradLeft = ctx.createLinearGradient(-armOuter, armTopY, -(armOuter - armThickness), armTopY);
+  capGradLeft.addColorStop(0, '#94a3b8');
+  capGradLeft.addColorStop(0.35, '#f8fafc');
+  capGradLeft.addColorStop(0.7, '#cbd5e1');
+  capGradLeft.addColorStop(1, '#64748b');
+  ctx.fillStyle = capGradLeft;
+  ctx.fillRect(-armOuter, armTopY, armThickness, capHeight);
+
+  const capGradRight = ctx.createLinearGradient(armOuter - armThickness, armTopY, armOuter, armTopY);
+  capGradRight.addColorStop(0, '#64748b');
+  capGradRight.addColorStop(0.35, '#f8fafc');
+  capGradRight.addColorStop(0.7, '#cbd5e1');
+  capGradRight.addColorStop(1, '#94a3b8');
+  ctx.fillStyle = capGradRight;
+  ctx.fillRect(armOuter - armThickness, armTopY, armThickness, capHeight);
+
+  // Subtle dark bevel line underneath each metal pole cap
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+  ctx.fillRect(-armOuter, armTopY + capHeight, armThickness, 1.5);
+  ctx.fillRect(armOuter - armThickness, armTopY + capHeight, armThickness, 1.5);
+
+  // Glossy specular sheen along outer left arm and curved belly
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+  ctx.lineWidth = 2.2;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-armOuter + 3, armTopY + capHeight + 4);
+  ctx.lineTo(-armOuter + 3, arcCenterY);
+  ctx.arc(0, arcCenterY, armOuter - 3, Math.PI, Math.PI * 0.55, true);
+  ctx.stroke();
+
+  ctx.restore();
+
+  // Crisp metallic outer rim stroke for maximum contrast against the arena
+  drawBodyPath();
+  ctx.strokeStyle = 'rgba(241, 245, 249, 0.72)';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+
+  // Small electric magnetic arc flickering softly between the two poles
+  const arcAlpha = 0.45 + 0.35 * Math.sin(t * 9.5);
+  ctx.strokeStyle = `rgba(125, 211, 252, ${arcAlpha.toFixed(2)})`;
+  ctx.lineWidth = 2;
+  ctx.shadowColor = '#38bdf8';
+  ctx.shadowBlur = 10;
+  ctx.beginPath();
+  const midJagged = Math.sin(t * 22) * 3;
+  ctx.moveTo(-(armOuter - armThickness), armTopY + 5);
+  ctx.quadraticCurveTo(0, armTopY + 1 + midJagged, armOuter - armThickness, armTopY + 5);
+  ctx.stroke();
 
   ctx.restore();
 }
@@ -697,7 +867,7 @@ function render() {
   drawAmbientParticles();
 
   if (state.phase === 'playing') {
-    drawActiveSceneOverlay();
+    drawPlayerMagnet();
   }
 }
 
@@ -797,6 +967,8 @@ function init() {
   }
 
   configureCanvas();
+  state.player = createPlayer();
+  clampPlayerToBounds(state.player);
   createAmbientParticles();
   updateHud();
   bindEvents();
