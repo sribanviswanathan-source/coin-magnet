@@ -15,7 +15,9 @@ const CONFIG = Object.freeze({
   player: Object.freeze({
     radius: 28,
     magnetRadius: 112,
-    speed: 320,
+    speed: 340,
+    accelResponse: 18,
+    maxTilt: 0.2,
     startX: 400,
     startY: 300,
   }),
@@ -79,7 +81,55 @@ const state = {
   particles: [],
   envCanvas: null,
   player: null,
+  keysDown: new Set(),
 };
+
+const MOVEMENT_KEYS = Object.freeze({
+  ArrowUp: 'up',
+  KeyW: 'up',
+  ArrowDown: 'down',
+  KeyS: 'down',
+  ArrowLeft: 'left',
+  KeyA: 'left',
+  ArrowRight: 'right',
+  KeyD: 'right',
+});
+
+/**
+ * Clear all currently held movement keys (used on blur, tab hide, or menu switch).
+ */
+function clearInputKeys() {
+  state.keysDown.clear();
+}
+
+/**
+ * Read the normalized 2D movement direction vector from held Arrow/WASD keys.
+ */
+function getMovementDirection() {
+  let x = 0;
+  let y = 0;
+
+  if (state.keysDown.has('ArrowLeft') || state.keysDown.has('KeyA')) {
+    x -= 1;
+  }
+  if (state.keysDown.has('ArrowRight') || state.keysDown.has('KeyD')) {
+    x += 1;
+  }
+  if (state.keysDown.has('ArrowUp') || state.keysDown.has('KeyW')) {
+    y -= 1;
+  }
+  if (state.keysDown.has('ArrowDown') || state.keysDown.has('KeyS')) {
+    y += 1;
+  }
+
+  const length = Math.hypot(x, y);
+  if (length > 0) {
+    x /= length;
+    y /= length;
+  }
+
+  return { x, y };
+}
 
 /**
  * Create or reset the player magnet entity at the center of the arena,
@@ -101,7 +151,6 @@ function createPlayer() {
 
 /**
  * Keep the player magnet fully inside the glowing arena border.
- * Ready to be called each frame once movement input is enabled.
  */
 function clampPlayerToBounds(player) {
   const minX = CONFIG.frameInset + player.radius;
@@ -109,8 +158,57 @@ function clampPlayerToBounds(player) {
   const minY = CONFIG.frameInset + player.radius;
   const maxY = CONFIG.height - CONFIG.frameInset - player.radius;
 
-  player.x = Math.max(minX, Math.min(maxX, player.x));
-  player.y = Math.max(minY, Math.min(maxY, player.y));
+  if (player.x < minX) {
+    player.x = minX;
+    if (player.vx < 0) player.vx = 0;
+  } else if (player.x > maxX) {
+    player.x = maxX;
+    if (player.vx > 0) player.vx = 0;
+  }
+
+  if (player.y < minY) {
+    player.y = minY;
+    if (player.vy < 0) player.vy = 0;
+  } else if (player.y > maxY) {
+    player.y = maxY;
+    if (player.vy > 0) player.vy = 0;
+  }
+}
+
+/**
+ * Update player magnet velocity, tilt, and clamped position from keyboard input.
+ */
+function updatePlayer(dt) {
+  const player = state.player;
+  if (!player) {
+    return;
+  }
+
+  const dir = getMovementDirection();
+  const targetVx = dir.x * player.speed;
+  const targetVy = dir.y * player.speed;
+
+  // Frame-rate-independent smoothing for snappy yet silky-smooth control
+  const blend = 1 - Math.exp(-CONFIG.player.accelResponse * dt);
+  player.vx += (targetVx - player.vx) * blend;
+  player.vy += (targetVy - player.vy) * blend;
+
+  // Eliminate tiny residual drift when stopped
+  if (Math.abs(player.vx) < 0.5 && dir.x === 0) {
+    player.vx = 0;
+  }
+  if (Math.abs(player.vy) < 0.5 && dir.y === 0) {
+    player.vy = 0;
+  }
+
+  player.x += player.vx * dt;
+  player.y += player.vy * dt;
+
+  // Subtle horizontal banking tilt proportional to velocity
+  const targetAngle = (player.vx / player.speed) * CONFIG.player.maxTilt;
+  player.angle += (targetAngle - player.angle) * Math.min(1, 14 * dt);
+
+  clampPlayerToBounds(player);
 }
 
 /**
@@ -582,8 +680,14 @@ function updateHud() {
  */
 function setPhase(nextPhase) {
   state.phase = nextPhase;
+  clearInputKeys();
 
   const isMenu = nextPhase === 'menu';
+
+  if (!isMenu) {
+    state.player = createPlayer();
+    clampPlayerToBounds(state.player);
+  }
 
   if (dom.startOverlay) {
     dom.startOverlay.classList.toggle('is-hidden', !isMenu);
@@ -606,6 +710,10 @@ function setPhase(nextPhase) {
  */
 function update(dt) {
   state.elapsedTime += dt;
+
+  if (state.phase === 'playing') {
+    updatePlayer(dt);
+  }
 
   const minBound = CONFIG.frameInset + 4;
   const maxX = CONFIG.width - minBound;
@@ -940,11 +1048,28 @@ function bindEvents() {
   window.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && state.phase !== 'menu') {
       setPhase('menu');
+      return;
     }
+
+    if (state.phase === 'playing' && Object.prototype.hasOwnProperty.call(MOVEMENT_KEYS, event.code)) {
+      event.preventDefault();
+      state.keysDown.add(event.code);
+    }
+  });
+
+  window.addEventListener('keyup', (event) => {
+    if (Object.prototype.hasOwnProperty.call(MOVEMENT_KEYS, event.code)) {
+      state.keysDown.delete(event.code);
+    }
+  });
+
+  window.addEventListener('blur', () => {
+    clearInputKeys();
   });
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
+      clearInputKeys();
       stopLoop();
     } else {
       startLoop();
