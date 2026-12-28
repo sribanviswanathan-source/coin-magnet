@@ -167,13 +167,17 @@ const dom = {
   soundToggleButton: document.getElementById('soundToggleButton'),
   menuButton: document.getElementById('menuButton'),
   gameOverOverlay: document.getElementById('gameOverOverlay'),
+  gameOverEyebrow: document.getElementById('gameOverEyebrow'),
+  gameOverMessage: document.getElementById('gameOverMessage'),
   retryButton: document.getElementById('retryButton'),
   gameOverMenuButton: document.getElementById('gameOverMenuButton'),
   finalScore: document.getElementById('finalScoreDisplay'),
   finalCoins: document.getElementById('finalCoinsDisplay'),
   finalBest: document.getElementById('finalBestDisplay'),
   levelCompleteOverlay: document.getElementById('levelCompleteOverlay'),
+  levelCompleteEyebrow: document.getElementById('levelCompleteEyebrow'),
   levelCompleteTitle: document.getElementById('levelCompleteTitle'),
+  levelCompleteMessage: document.getElementById('levelCompleteMessage'),
   nextLevelButton: document.getElementById('nextLevelButton'),
   levelCompleteMenuButton: document.getElementById('levelCompleteMenuButton'),
   clearScore: document.getElementById('clearScoreDisplay'),
@@ -1016,6 +1020,15 @@ function setPhase(nextPhase, options = {}) {
 
   if (dom.gameOverOverlay) {
     if (isGameOver) {
+      const isTimeout = options.reason === 'timeout';
+      if (dom.gameOverEyebrow) {
+        dom.gameOverEyebrow.textContent = isTimeout ? 'Time Up' : 'Overloaded';
+      }
+      if (dom.gameOverMessage) {
+        dom.gameOverMessage.textContent = isTimeout
+          ? 'Time ran out! Move faster to collect every coin before the clock hits zero.'
+          : 'Your magnet collided with a charged hazard. Try again and dodge the sparks!';
+      }
       if (dom.finalScore) dom.finalScore.textContent = String(state.score);
       if (dom.finalCoins) dom.finalCoins.textContent = `${state.coinsCollected}/${state.totalCoins}`;
       if (dom.finalBest) dom.finalBest.textContent = String(state.bestScore);
@@ -1027,7 +1040,24 @@ function setPhase(nextPhase, options = {}) {
   if (dom.levelCompleteOverlay) {
     if (isLevelComplete) {
       const level = getCurrentLevel();
-      if (dom.levelCompleteTitle) dom.levelCompleteTitle.textContent = `LEVEL ${level.id} COMPLETED`;
+      const isFinalLevel = state.currentLevelIndex >= CONFIG.levels.length - 1;
+      if (dom.levelCompleteEyebrow) {
+        dom.levelCompleteEyebrow.textContent = isFinalLevel ? 'Champion' : 'Stage Clear';
+      }
+      if (dom.levelCompleteTitle) {
+        dom.levelCompleteTitle.textContent = isFinalLevel ? 'VICTORY!' : `LEVEL ${level.id} COMPLETED`;
+      }
+      if (dom.levelCompleteMessage) {
+        dom.levelCompleteMessage.textContent = isFinalLevel
+          ? 'Incredible! You mastered both levels and collected every coin!'
+          : 'Awesome work! You collected every coin. Ready for the next challenge?';
+      }
+      if (dom.nextLevelButton) {
+        const label = dom.nextLevelButton.querySelector('span:last-child');
+        if (label) {
+          label.textContent = isFinalLevel ? 'Play Again' : 'Next Level';
+        }
+      }
       if (dom.clearScore) dom.clearScore.textContent = String(state.score);
       if (dom.clearCoins) dom.clearCoins.textContent = `${state.coinsCollected}/${state.totalCoins}`;
       if (dom.clearBest) dom.clearBest.textContent = String(state.bestScore);
@@ -1438,7 +1468,7 @@ function triggerTimeOut() {
   state.hitFlash = 0.85;
   state.screenShake = 8;
   sound.gameOver();
-  setPhase('gameover');
+  setPhase('gameover', { reason: 'timeout' });
 }
 
 /**
