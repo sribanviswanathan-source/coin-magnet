@@ -224,6 +224,33 @@ body {
   border-color: rgba(192, 132, 252, 0.42);
 }
 
+.hud-pill--timer {
+  border-color: rgba(52, 211, 153, 0.45);
+}
+
+.hud-pill--timer .hud-value {
+  color: #6ee7b7;
+}
+
+.hud-pill--timer.is-urgent {
+  border-color: rgba(255, 42, 95, 0.78);
+  background: rgba(159, 18, 57, 0.35);
+  animation: timerPulse 0.8s ease-in-out infinite alternate;
+}
+
+.hud-pill--timer.is-urgent .hud-value {
+  color: #fda4af;
+}
+
+@keyframes timerPulse {
+  from {
+    box-shadow: 0 0 8px rgba(255, 42, 95, 0.25);
+  }
+  to {
+    box-shadow: 0 0 18px rgba(255, 42, 95, 0.65);
+  }
+}
+
 .hud-icon {
   display: inline-flex;
   align-items: center;

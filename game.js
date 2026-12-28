@@ -60,6 +60,7 @@ const CONFIG = Object.freeze({
     Object.freeze({
       id: 2,
       name: 'Voltage Gauntlet',
+      timeLimit: 45,
       playerStart: Object.freeze({ x: 400, y: 300 }),
       // 18 coins placed along tighter corridors and risk/reward pockets
       coins: Object.freeze([
@@ -157,6 +158,8 @@ const CONFIG = Object.freeze({
 const dom = {
   canvas: document.getElementById('gameCanvas'),
   coins: document.getElementById('coinsDisplay'),
+  timerPill: document.getElementById('timerPill'),
+  timer: document.getElementById('timerDisplay'),
   score: document.getElementById('scoreDisplay'),
   bestScore: document.getElementById('bestScoreDisplay'),
   startOverlay: document.getElementById('startOverlay'),
@@ -183,6 +186,7 @@ const state = {
   phase: 'menu', // 'menu' | 'playing' | 'gameover'
   currentLevelIndex: 0,
   levelBannerTimer: 0,
+  timeRemaining: null,
   score: 0,
   bestScore: 0,
   coinsCollected: 0,
@@ -270,6 +274,7 @@ function loadLevel(levelIndex = 0) {
   state.movingPlatforms = createMovingPlatforms(level);
   state.totalCoins = state.coins.length;
   state.coinsCollected = 0;
+  state.timeRemaining = typeof level.timeLimit === 'number' ? level.timeLimit : null;
   state.levelBannerTimer = 2.4;
 }
 
@@ -872,6 +877,17 @@ function updateHud(animate = false) {
   if (dom.coins) {
     dom.coins.textContent = `${state.coinsCollected}/${state.totalCoins}`;
   }
+  if (dom.timerPill && dom.timer) {
+    const hasTimer = typeof state.timeRemaining === 'number';
+    dom.timerPill.hidden = !hasTimer;
+    if (hasTimer) {
+      const displaySeconds = Math.ceil(state.timeRemaining);
+      dom.timer.textContent = `${displaySeconds}s`;
+      dom.timerPill.classList.toggle('is-urgent', state.timeRemaining <= 10);
+    } else {
+      dom.timerPill.classList.remove('is-urgent');
+    }
+  }
   if (dom.score) {
     dom.score.textContent = String(state.score);
   }
@@ -1326,6 +1342,20 @@ function drawMovingPlatforms() {
 }
 
 /**
+ * Trigger failure state when the level countdown timer reaches zero.
+ */
+function triggerTimeOut() {
+  if (state.player) {
+    state.player.vx = 0;
+    state.player.vy = 0;
+  }
+
+  state.hitFlash = 0.85;
+  state.screenShake = 8;
+  setPhase('gameover');
+}
+
+/**
  * Advance simulation state by delta time (in seconds).
  */
 function update(dt) {
@@ -1336,6 +1366,15 @@ function update(dt) {
   }
 
   if (state.phase === 'playing') {
+    if (typeof state.timeRemaining === 'number') {
+      state.timeRemaining = Math.max(0, state.timeRemaining - dt);
+      updateHud();
+      if (state.timeRemaining <= 0 && state.coins.length > 0) {
+        triggerTimeOut();
+        return;
+      }
+    }
+
     updateMovingPlatforms();
     updatePlayer(dt);
     resolvePlayerPlatformCollisions();
