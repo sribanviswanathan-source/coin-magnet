@@ -193,6 +193,7 @@ const state = {
   currentLevelIndex: 0,
   levelBannerTimer: 0,
   timeRemaining: null,
+  lastDisplayedSecond: null,
   score: 0,
   bestScore: 0,
   coinsCollected: 0,
@@ -281,7 +282,24 @@ function loadLevel(levelIndex = 0) {
   state.totalCoins = state.coins.length;
   state.coinsCollected = 0;
   state.timeRemaining = typeof level.timeLimit === 'number' ? level.timeLimit : null;
+  state.lastDisplayedSecond = state.timeRemaining !== null ? Math.ceil(state.timeRemaining) : null;
   state.levelBannerTimer = 2.4;
+}
+
+/**
+ * Perform a complete restart back to Level 1, resetting score, timer,
+ * coins, hazards, moving platforms, magnet position, and transient effects.
+ */
+function restartGame() {
+  state.score = 0;
+  state.collectEffects = [];
+  state.hitEffects = [];
+  state.floatingTexts = [];
+  state.hitFlash = 0;
+  state.screenShake = 0;
+  state.lastDisplayedSecond = null;
+  clearInputKeys();
+  setPhase('playing', { levelIndex: 0, resetScore: true });
 }
 
 const MOVEMENT_KEYS = Object.freeze({
@@ -1484,7 +1502,11 @@ function update(dt) {
   if (state.phase === 'playing') {
     if (typeof state.timeRemaining === 'number') {
       state.timeRemaining = Math.max(0, state.timeRemaining - dt);
-      updateHud();
+      const displaySecond = Math.ceil(state.timeRemaining);
+      if (displaySecond !== state.lastDisplayedSecond) {
+        state.lastDisplayedSecond = displaySecond;
+        updateHud();
+      }
       if (state.timeRemaining <= 0 && state.coins.length > 0) {
         triggerTimeOut();
         return;
@@ -2093,7 +2115,7 @@ function bindEvents() {
   if (dom.startButton) {
     dom.startButton.addEventListener('click', () => {
       sound.click();
-      setPhase('playing');
+      restartGame();
     });
   }
 
@@ -2107,7 +2129,7 @@ function bindEvents() {
   if (dom.retryButton) {
     dom.retryButton.addEventListener('click', () => {
       sound.click();
-      setPhase('playing');
+      restartGame();
     });
   }
 
@@ -2123,10 +2145,11 @@ function bindEvents() {
       sound.click();
       const nextIndex = state.currentLevelIndex + 1;
       const hasNextLevel = nextIndex < CONFIG.levels.length;
-      setPhase('playing', {
-        levelIndex: hasNextLevel ? nextIndex : 0,
-        resetScore: !hasNextLevel,
-      });
+      if (hasNextLevel) {
+        setPhase('playing', { levelIndex: nextIndex, resetScore: false });
+      } else {
+        restartGame();
+      }
     });
   }
 
@@ -2140,6 +2163,12 @@ function bindEvents() {
   window.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && state.phase !== 'menu') {
       setPhase('menu');
+      return;
+    }
+
+    if (event.code === 'KeyR' && (state.phase === 'gameover' || state.phase === 'levelcomplete')) {
+      sound.click();
+      restartGame();
       return;
     }
 
