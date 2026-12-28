@@ -98,12 +98,18 @@ const dom = {
   startOverlay: document.getElementById('startOverlay'),
   startButton: document.getElementById('startButton'),
   menuButton: document.getElementById('menuButton'),
+  gameOverOverlay: document.getElementById('gameOverOverlay'),
+  retryButton: document.getElementById('retryButton'),
+  gameOverMenuButton: document.getElementById('gameOverMenuButton'),
+  finalScore: document.getElementById('finalScoreDisplay'),
+  finalCoins: document.getElementById('finalCoinsDisplay'),
+  finalBest: document.getElementById('finalBestDisplay'),
 };
 
 const ctx = dom.canvas ? dom.canvas.getContext('2d', { alpha: false }) : null;
 
 const state = {
-  phase: 'menu', // 'menu' | 'playing'
+  phase: 'menu', // 'menu' | 'playing' | 'gameover'
   score: 0,
   bestScore: 0,
   coinsCollected: 0,
@@ -120,7 +126,10 @@ const state = {
   coins: [],
   hazards: [],
   collectEffects: [],
+  hitEffects: [],
   floatingTexts: [],
+  hitFlash: 0,
+  screenShake: 0,
   keysDown: new Set(),
 };
 
@@ -776,8 +785,10 @@ function setPhase(nextPhase) {
   clearInputKeys();
 
   const isMenu = nextPhase === 'menu';
+  const isPlaying = nextPhase === 'playing';
+  const isGameOver = nextPhase === 'gameover';
 
-  if (!isMenu) {
+  if (isPlaying) {
     state.score = 0;
     state.coinsCollected = 0;
     state.player = createPlayer();
@@ -786,7 +797,10 @@ function setPhase(nextPhase) {
     state.hazards = createHazards();
     state.totalCoins = state.coins.length;
     state.collectEffects = [];
+    state.hitEffects = [];
     state.floatingTexts = [];
+    state.hitFlash = 0;
+    state.screenShake = 0;
     updateHud();
   }
 
@@ -795,14 +809,26 @@ function setPhase(nextPhase) {
     dom.startOverlay.setAttribute('aria-hidden', String(!isMenu));
   }
 
+  if (dom.gameOverOverlay) {
+    if (isGameOver) {
+      if (dom.finalScore) dom.finalScore.textContent = String(state.score);
+      if (dom.finalCoins) dom.finalCoins.textContent = `${state.coinsCollected}/${state.totalCoins}`;
+      if (dom.finalBest) dom.finalBest.textContent = String(state.bestScore);
+    }
+    dom.gameOverOverlay.classList.toggle('is-hidden', !isGameOver);
+    dom.gameOverOverlay.setAttribute('aria-hidden', String(!isGameOver));
+  }
+
   if (dom.menuButton) {
     dom.menuButton.hidden = isMenu;
   }
 
   if (isMenu && dom.startButton) {
     dom.startButton.focus({ preventScroll: true });
-  } else if (!isMenu && dom.startButton && document.activeElement === dom.startButton) {
-    dom.startButton.blur();
+  } else if (isGameOver && dom.retryButton) {
+    dom.retryButton.focus({ preventScroll: true });
+  } else if (isPlaying && document.activeElement instanceof HTMLElement) {
+    document.activeElement.blur();
   }
 }
 
@@ -882,7 +908,75 @@ function checkCoinCollisions() {
 }
 
 /**
- * Advance coin collection bursts and floating score popups.
+ * Spawn an electric shockwave and spark burst on hazard collision.
+ */
+function spawnHazardHitEffect(x, y) {
+  const sparkCount = 18;
+  const sparks = Array.from({ length: sparkCount }, (_, i) => {
+    const angle = (Math.PI * 2 * i) / sparkCount + (Math.random() - 0.5) * 0.3;
+    const speed = 90 + Math.random() * 170;
+    return {
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      radius: 2.5 + Math.random() * 2.8,
+      color: i % 3 === 0 ? '#fff1f2' : i % 2 === 0 ? '#ff2a5f' : '#38bdf8',
+    };
+  });
+
+  state.hitEffects.push({
+    x,
+    y,
+    life: 0,
+    duration: 0.55,
+    sparks,
+  });
+}
+
+/**
+ * Trigger the game-over state with visual feedback (flash, shake, sparks).
+ */
+function triggerGameOver(hazard) {
+  const player = state.player;
+  const impactX = player ? (player.x + hazard.x) / 2 : hazard.x;
+  const impactY = player ? (player.y + hazard.y) / 2 : hazard.y;
+
+  if (player) {
+    player.vx = 0;
+    player.vy = 0;
+  }
+
+  state.hitFlash = 1;
+  state.screenShake = 12;
+  spawnHazardHitEffect(impactX, impactY);
+  setPhase('gameover');
+}
+
+/**
+ * Check forgiving circle-to-circle collisions between the player magnet
+ * and charged hazards. Triggers game over on contact.
+ */
+function checkHazardCollisions() {
+  const player = state.player;
+  if (!player) {
+    return;
+  }
+
+  for (const hazard of state.hazards) {
+    const dx = hazard.x - player.x;
+    const dy = hazard.y - player.y;
+    const hitDistance = player.radius * 0.85 + hazard.radius * 0.85;
+
+    if (dx * dx + dy * dy <= hitDistance * hitDistance) {
+      triggerGameOver(hazard);
+      return;
+    }
+  }
+}
+
+/**
+ * Advance coin collection bursts, hazard impact effects, flash, and shake.
  */
 function updateCollectEffects(dt) {
   for (const effect of state.collectEffects) {
@@ -897,15 +991,34 @@ function updateCollectEffects(dt) {
   }
   state.collectEffects = state.collectEffects.filter((e) => e.life < e.duration);
 
+  for (const effect of state.hitEffects) {
+    effect.life += dt;
+    const damping = Math.exp(-4.2 * dt);
+    for (const spark of effect.sparks) {
+      spark.x += spark.vx * dt;
+      spark.y += spark.vy * dt;
+      spark.vx *= damping;
+      spark.vy *= damping;
+    }
+  }
+  state.hitEffects = state.hitEffects.filter((e) => e.life < e.duration);
+
   for (const popup of state.floatingTexts) {
     popup.life += dt;
     popup.y -= 48 * dt;
   }
   state.floatingTexts = state.floatingTexts.filter((p) => p.life < p.duration);
+
+  if (state.hitFlash > 0) {
+    state.hitFlash = Math.max(0, state.hitFlash - dt * 2.4);
+  }
+  if (state.screenShake > 0) {
+    state.screenShake = Math.max(0, state.screenShake - dt * 32);
+  }
 }
 
 /**
- * Render expanding golden rings, sparks, and floating score text popups.
+ * Render expanding golden rings, hazard shockwaves, sparks, and score popups.
  */
 function drawCollectEffects() {
   ctx.save();
@@ -928,6 +1041,27 @@ function drawCollectEffects() {
       ctx.fillStyle = spark.color;
       ctx.beginPath();
       ctx.arc(spark.x, spark.y, Math.max(0.5, spark.radius * (1 - progress * 0.65)), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  for (const effect of state.hitEffects) {
+    const progress = Math.min(1, effect.life / effect.duration);
+    const alpha = 1 - progress;
+
+    // Expanding crimson electric shockwave
+    ctx.globalAlpha = alpha * 0.9;
+    ctx.strokeStyle = '#ff2a5f';
+    ctx.lineWidth = Math.max(1, 4.5 * (1 - progress));
+    ctx.beginPath();
+    ctx.arc(effect.x, effect.y, 14 + progress * 62, 0, Math.PI * 2);
+    ctx.stroke();
+
+    for (const spark of effect.sparks) {
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = spark.color;
+      ctx.beginPath();
+      ctx.arc(spark.x, spark.y, Math.max(0.6, spark.radius * (1 - progress * 0.6)), 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -958,8 +1092,10 @@ function update(dt) {
   if (state.phase === 'playing') {
     updatePlayer(dt);
     checkCoinCollisions();
-    updateCollectEffects(dt);
+    checkHazardCollisions();
   }
+
+  updateCollectEffects(dt);
 
   const minBound = CONFIG.frameInset + 4;
   const maxX = CONFIG.width - minBound;
@@ -1432,15 +1568,32 @@ function drawPlayerMagnet() {
  */
 function render() {
   clearCanvas();
+
+  ctx.save();
+  if (state.screenShake > 0.1) {
+    const sx = (Math.random() - 0.5) * 2 * state.screenShake;
+    const sy = (Math.random() - 0.5) * 2 * state.screenShake;
+    ctx.translate(sx, sy);
+  }
+
   drawEnvironment();
   drawEnvironmentEffects();
   drawAmbientParticles();
 
-  if (state.phase === 'playing') {
+  if (state.phase === 'playing' || state.phase === 'gameover') {
     drawCoins();
     drawHazards();
     drawPlayerMagnet();
     drawCollectEffects();
+  }
+
+  ctx.restore();
+
+  if (state.hitFlash > 0) {
+    ctx.save();
+    ctx.fillStyle = `rgba(255, 42, 95, ${(state.hitFlash * 0.38).toFixed(3)})`;
+    ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
+    ctx.restore();
   }
 }
 
@@ -1506,6 +1659,18 @@ function bindEvents() {
 
   if (dom.menuButton) {
     dom.menuButton.addEventListener('click', () => {
+      setPhase('menu');
+    });
+  }
+
+  if (dom.retryButton) {
+    dom.retryButton.addEventListener('click', () => {
+      setPhase('playing');
+    });
+  }
+
+  if (dom.gameOverMenuButton) {
+    dom.gameOverMenuButton.addEventListener('click', () => {
       setPhase('menu');
     });
   }

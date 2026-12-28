@@ -163,6 +163,45 @@
     </div>
   </div>
 
+  <!-- Game Over Overlay -->
+  <div class="ui-overlay is-hidden" id="gameOverOverlay" role="dialog" aria-modal="true" aria-labelledby="gameOverTitle" aria-hidden="true">
+    <div class="menu-panel menu-panel--danger">
+      <div class="gameover-badge" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+        </svg>
+      </div>
+      <p class="eyebrow eyebrow--danger">Overloaded</p>
+      <h2 class="gameover-title" id="gameOverTitle">GAME OVER</h2>
+      <p class="tagline">Your magnet collided with a charged hazard. Try again and dodge the sparks!</p>
+
+      <div class="result-stats" aria-label="Final run stats">
+        <div class="result-stat">
+          <span class="result-stat__label">Score</span>
+          <strong class="result-stat__value" id="finalScoreDisplay">0</strong>
+        </div>
+        <div class="result-stat">
+          <span class="result-stat__label">Coins</span>
+          <strong class="result-stat__value" id="finalCoinsDisplay">0/15</strong>
+        </div>
+        <div class="result-stat">
+          <span class="result-stat__label">Best</span>
+          <strong class="result-stat__value result-stat__value--gold" id="finalBestDisplay">0</strong>
+        </div>
+      </div>
+
+      <div class="cta-row cta-row--split">
+        <button type="button" class="btn-start" id="retryButton">
+          <span class="btn-start__icon" aria-hidden="true">&#8635;</span>
+          <span>Play Again</span>
+        </button>
+        <button type="button" class="btn-secondary" id="gameOverMenuButton">
+          Main Menu
+        </button>
+      </div>
+    </div>
+  </div>
+
   <noscript>
     <p class="noscript-warning">JavaScript is required to run Coin Magnet.</p>
   </noscript>
