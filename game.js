@@ -57,6 +57,45 @@ const CONFIG = Object.freeze({
         Object.freeze({ x: 576, y: 196 }),
       ]),
     }),
+    Object.freeze({
+      id: 2,
+      name: 'Voltage Gauntlet',
+      playerStart: Object.freeze({ x: 400, y: 300 }),
+      // 18 coins placed along tighter corridors and risk/reward pockets
+      coins: Object.freeze([
+        // Upper corridor row
+        Object.freeze({ x: 96, y: 86 }),
+        Object.freeze({ x: 230, y: 86 }),
+        Object.freeze({ x: 320, y: 86 }),
+        Object.freeze({ x: 480, y: 86 }),
+        Object.freeze({ x: 570, y: 86 }),
+        Object.freeze({ x: 704, y: 86 }),
+        // Left & right vertical gauntlet lanes
+        Object.freeze({ x: 92, y: 220 }),
+        Object.freeze({ x: 92, y: 300 }),
+        Object.freeze({ x: 92, y: 380 }),
+        Object.freeze({ x: 708, y: 220 }),
+        Object.freeze({ x: 708, y: 300 }),
+        Object.freeze({ x: 708, y: 380 }),
+        // Inner flank coins between diagonal hazards
+        Object.freeze({ x: 205, y: 300 }),
+        Object.freeze({ x: 595, y: 300 }),
+        // Lower pocket row
+        Object.freeze({ x: 140, y: 514 }),
+        Object.freeze({ x: 295, y: 514 }),
+        Object.freeze({ x: 505, y: 514 }),
+        Object.freeze({ x: 660, y: 514 }),
+      ]),
+      // 6 charged hazards forming a challenging ring around the arena
+      hazards: Object.freeze([
+        Object.freeze({ x: 400, y: 128 }),
+        Object.freeze({ x: 275, y: 198 }),
+        Object.freeze({ x: 525, y: 198 }),
+        Object.freeze({ x: 275, y: 402 }),
+        Object.freeze({ x: 525, y: 402 }),
+        Object.freeze({ x: 400, y: 468 }),
+      ]),
+    }),
   ]),
   // Symmetric decorative metallic platforms (kept cool-toned for foreground clarity)
   platforms: Object.freeze([
