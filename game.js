@@ -43,6 +43,17 @@ const CONFIG = Object.freeze({
       Object.freeze({ x: 690, y: 515 }),
     ]),
   }),
+  hazards: Object.freeze({
+    radius: 18,
+    // Strategically placed electric hazards guarding lanes between coin clusters
+    layout: Object.freeze([
+      Object.freeze({ x: 400, y: 124 }),
+      Object.freeze({ x: 295, y: 195 }),
+      Object.freeze({ x: 505, y: 195 }),
+      Object.freeze({ x: 295, y: 405 }),
+      Object.freeze({ x: 505, y: 405 }),
+    ]),
+  }),
   // Symmetric decorative metallic platforms (kept cool-toned for foreground clarity)
   platforms: Object.freeze([
     Object.freeze({ x: 86, y: 152, w: 164, h: 18 }),
@@ -107,10 +118,25 @@ const state = {
   envCanvas: null,
   player: null,
   coins: [],
+  hazards: [],
   collectEffects: [],
   floatingTexts: [],
   keysDown: new Set(),
 };
+
+/**
+ * Create the charged electric hazards placed strategically across the arena.
+ */
+function createHazards() {
+  const { radius, layout } = CONFIG.hazards;
+  return layout.map((pos, index) => ({
+    x: pos.x,
+    y: pos.y,
+    radius,
+    phase: index * 1.15,
+    spinSpeed: (index % 2 === 0 ? 1 : -1) * (1.2 + (index % 3) * 0.25),
+  }));
+}
 
 /**
  * Create the initial set of collectible golden coins distributed evenly
@@ -757,6 +783,7 @@ function setPhase(nextPhase) {
     state.player = createPlayer();
     clampPlayerToBounds(state.player);
     state.coins = createCoins();
+    state.hazards = createHazards();
     state.totalCoins = state.coins.length;
     state.collectEffects = [];
     state.floatingTexts = [];
@@ -1137,6 +1164,114 @@ function drawCoins() {
 }
 
 /**
+ * Draw a single charged electric hazard with a pulsing danger halo,
+ * rotating metallic spikes, animated energy arcs, and a glowing plasma core.
+ */
+function drawHazard(hazard) {
+  const t = state.elapsedTime;
+  const r = hazard.radius;
+  const pulse = 0.85 + 0.15 * Math.sin(t * 5.2 + hazard.phase);
+
+  ctx.save();
+  ctx.translate(hazard.x, hazard.y);
+
+  // Pulsing crimson-magenta danger aura
+  const auraRadius = r * (2.15 + 0.2 * Math.sin(t * 4.5 + hazard.phase));
+  const aura = ctx.createRadialGradient(0, 0, r * 0.3, 0, 0, auraRadius);
+  aura.addColorStop(0, 'rgba(255, 42, 95, 0.45)');
+  aura.addColorStop(0.5, 'rgba(244, 63, 94, 0.18)');
+  aura.addColorStop(1, 'rgba(255, 42, 95, 0)');
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(0, 0, auraRadius, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Animated crackling electric ring around the hazard perimeter
+  ctx.save();
+  const segments = 14;
+  ctx.beginPath();
+  for (let i = 0; i <= segments; i += 1) {
+    const angle = (Math.PI * 2 * i) / segments + t * 0.8;
+    const jitter = Math.sin(t * 19 + i * 2.7 + hazard.phase) * 3.8;
+    const ringR = r + 6 + jitter;
+    const px = Math.cos(angle) * ringR;
+    const py = Math.sin(angle) * ringR;
+    if (i === 0) {
+      ctx.moveTo(px, py);
+    } else {
+      ctx.lineTo(px, py);
+    }
+  }
+  ctx.closePath();
+  ctx.strokeStyle = 'rgba(251, 113, 133, 0.8)';
+  ctx.lineWidth = 1.6;
+  ctx.shadowColor = '#ff2a5f';
+  ctx.shadowBlur = 10;
+  ctx.stroke();
+  ctx.restore();
+
+  // Rotating spiked tesla shell
+  ctx.save();
+  ctx.rotate(t * hazard.spinSpeed + hazard.phase);
+  const spikeCount = 8;
+  ctx.fillStyle = '#1f1628';
+  ctx.strokeStyle = '#ff2a5f';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (let i = 0; i < spikeCount * 2; i += 1) {
+    const angle = (Math.PI * i) / spikeCount;
+    const dist = i % 2 === 0 ? r + 4 : r * 0.72;
+    const sx = Math.cos(angle) * dist;
+    const sy = Math.sin(angle) * dist;
+    if (i === 0) {
+      ctx.moveTo(sx, sy);
+    } else {
+      ctx.lineTo(sx, sy);
+    }
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  // Hot glowing plasma core
+  const coreGrad = ctx.createRadialGradient(0, 0, 1, 0, 0, r * 0.68 * pulse);
+  coreGrad.addColorStop(0, '#fff1f2');
+  coreGrad.addColorStop(0.45, '#fb7185');
+  coreGrad.addColorStop(1, '#e11d48');
+  ctx.fillStyle = coreGrad;
+  ctx.shadowColor = '#ff2a5f';
+  ctx.shadowBlur = 14;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.62 * pulse, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // Small electric bolt glyph inside the core
+  ctx.fillStyle = '#4c0519';
+  ctx.beginPath();
+  ctx.moveTo(2, -7);
+  ctx.lineTo(-4, 1);
+  ctx.lineTo(0, 1);
+  ctx.lineTo(-2, 7);
+  ctx.lineTo(4, -1);
+  ctx.lineTo(0, -1);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.restore();
+}
+
+/**
+ * Draw all active charged electric hazards.
+ */
+function drawHazards() {
+  for (const hazard of state.hazards) {
+    drawHazard(hazard);
+  }
+}
+
+/**
  * Draw the main player character: a powerful metallic horseshoe magnet
  * with dual-pole coloring, brushed-steel tips, and a live field aura.
  */
@@ -1303,6 +1438,7 @@ function render() {
 
   if (state.phase === 'playing') {
     drawCoins();
+    drawHazards();
     drawPlayerMagnet();
     drawCollectEffects();
   }
@@ -1424,6 +1560,7 @@ function init() {
   state.player = createPlayer();
   clampPlayerToBounds(state.player);
   state.coins = createCoins();
+  state.hazards = createHazards();
   createAmbientParticles();
   updateHud();
   bindEvents();
