@@ -7,6 +7,7 @@
 const CONFIG = Object.freeze({
   width: 800,
   height: 600,
+  maxDpr: 2,
   maxDeltaTime: 0.05,
   gridSize: 40,
   ambientParticleCount: 28,
@@ -16,6 +17,8 @@ const CONFIG = Object.freeze({
     gridLine: 'rgba(34, 211, 238, 0.08)',
     borderOuter: 'rgba(34, 211, 238, 0.35)',
     borderInner: 'rgba(250, 204, 21, 0.25)',
+    fieldRing: 'rgba(34, 211, 238, 0.28)',
+    fieldRingAccent: 'rgba(250, 204, 21, 0.22)',
     title: '#facc15',
     subtitle: '#cbd5e1',
     particles: ['#facc15', '#22d3ee', '#e879f9', '#fde047'],
@@ -31,31 +34,40 @@ const dom = {
   menuButton: document.getElementById('menuButton'),
 };
 
-const ctx = dom.canvas ? dom.canvas.getContext('2d') : null;
+const ctx = dom.canvas ? dom.canvas.getContext('2d', { alpha: false }) : null;
 
 const state = {
-  phase: 'menu', // 'menu' | 'ready'
+  phase: 'menu', // 'menu' | 'playing'
   score: 0,
   bestScore: 0,
   lastTimestamp: 0,
+  deltaTime: 0,
   elapsedTime: 0,
   rafId: null,
+  isRunning: false,
   particles: [],
 };
 
 /**
- * Configure the canvas for crisp rendering on both standard and HiDPI screens
- * while keeping game logic in a fixed logical coordinate space (800 x 600).
+ * Configure the canvas backing store for crisp HiDPI rendering while keeping
+ * all game coordinates in a fixed logical size (800 x 600).
  */
 function configureCanvas() {
   if (!dom.canvas || !ctx) {
     return;
   }
 
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, CONFIG.maxDpr));
   dom.canvas.width = CONFIG.width * dpr;
   dom.canvas.height = CONFIG.height * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+/**
+ * Clear the full logical canvas frame before drawing the next scene.
+ */
+function clearCanvas() {
+  ctx.clearRect(0, 0, CONFIG.width, CONFIG.height);
 }
 
 /**
@@ -213,32 +225,59 @@ function drawArenaFrame() {
 }
 
 /**
+ * Draw animated concentric magnetic pulse rings in the active canvas scene
+ * to confirm smooth requestAnimationFrame rendering.
+ */
+function drawActiveScene() {
+  const centerX = CONFIG.width / 2;
+  const centerY = CONFIG.height / 2;
+
+  ctx.save();
+
+  for (let i = 0; i < 3; i += 1) {
+    const progress = (state.elapsedTime * 0.45 + i / 3) % 1;
+    const radius = 50 + progress * 170;
+    const alpha = (1 - progress) * 0.45;
+
+    ctx.strokeStyle = i % 2 === 0 ? CONFIG.colors.fieldRing : CONFIG.colors.fieldRingAccent;
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  const pulse = 0.72 + 0.28 * Math.sin(state.elapsedTime * 3);
+  ctx.globalAlpha = 1;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  ctx.fillStyle = CONFIG.colors.title;
+  ctx.shadowColor = 'rgba(250, 204, 21, 0.35)';
+  ctx.shadowBlur = 18;
+  ctx.font = '900 36px system-ui, -apple-system, sans-serif';
+  ctx.fillText('CANVAS READY', centerX, centerY - 18);
+
+  ctx.shadowBlur = 0;
+  ctx.globalAlpha = pulse;
+  ctx.fillStyle = CONFIG.colors.subtitle;
+  ctx.font = '500 17px system-ui, -apple-system, sans-serif';
+  ctx.fillText('60 FPS render loop active — player & coins next', centerX, centerY + 22);
+
+  ctx.restore();
+}
+
+/**
  * Render the current frame to the 2D canvas.
  */
 function render() {
+  clearCanvas();
   drawArenaBackground();
   drawAmbientParticles();
   drawArenaFrame();
 
-  if (state.phase === 'ready') {
-    const pulse = 0.72 + 0.28 * Math.sin(state.elapsedTime * 3);
-
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-
-    ctx.fillStyle = CONFIG.colors.title;
-    ctx.shadowColor = 'rgba(250, 204, 21, 0.35)';
-    ctx.shadowBlur = 18;
-    ctx.font = '900 36px system-ui, -apple-system, sans-serif';
-    ctx.fillText('ARENA READY', CONFIG.width / 2, CONFIG.height / 2 - 18);
-
-    ctx.shadowBlur = 0;
-    ctx.globalAlpha = pulse;
-    ctx.fillStyle = CONFIG.colors.subtitle;
-    ctx.font = '500 17px system-ui, -apple-system, sans-serif';
-    ctx.fillText('Gameplay mechanics coming in the next commit', CONFIG.width / 2, CONFIG.height / 2 + 22);
-    ctx.restore();
+  if (state.phase === 'playing') {
+    drawActiveScene();
   }
 }
 
@@ -246,13 +285,18 @@ function render() {
  * Main animation loop powered by requestAnimationFrame.
  */
 function gameLoop(timestamp) {
+  if (!state.isRunning) {
+    return;
+  }
+
   if (!state.lastTimestamp) {
     state.lastTimestamp = timestamp;
   }
 
   const rawDt = (timestamp - state.lastTimestamp) / 1000;
-  const dt = Math.min(rawDt, CONFIG.maxDeltaTime);
+  const dt = Math.min(Math.max(rawDt, 0), CONFIG.maxDeltaTime);
   state.lastTimestamp = timestamp;
+  state.deltaTime = dt;
 
   update(dt);
   render();
@@ -261,12 +305,39 @@ function gameLoop(timestamp) {
 }
 
 /**
- * Wire up UI button and keyboard listeners.
+ * Start the requestAnimationFrame loop if it is not already running.
+ */
+function startLoop() {
+  if (state.isRunning) {
+    return;
+  }
+
+  state.isRunning = true;
+  state.lastTimestamp = 0;
+  state.rafId = window.requestAnimationFrame(gameLoop);
+}
+
+/**
+ * Stop the requestAnimationFrame loop cleanly.
+ */
+function stopLoop() {
+  state.isRunning = false;
+
+  if (state.rafId !== null) {
+    window.cancelAnimationFrame(state.rafId);
+    state.rafId = null;
+  }
+
+  state.lastTimestamp = 0;
+}
+
+/**
+ * Wire up UI button, keyboard, visibility, and resize listeners.
  */
 function bindEvents() {
   if (dom.startButton) {
     dom.startButton.addEventListener('click', () => {
-      setPhase('ready');
+      setPhase('playing');
     });
   }
 
@@ -279,6 +350,14 @@ function bindEvents() {
   window.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && state.phase !== 'menu') {
       setPhase('menu');
+    }
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      stopLoop();
+    } else {
+      startLoop();
     }
   });
 
@@ -303,8 +382,7 @@ function init() {
   bindEvents();
   setPhase('menu');
   render();
-
-  state.rafId = window.requestAnimationFrame(gameLoop);
+  startLoop();
 }
 
 if (document.readyState === 'loading') {
