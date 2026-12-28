@@ -95,6 +95,27 @@ const CONFIG = Object.freeze({
         Object.freeze({ x: 525, y: 402 }),
         Object.freeze({ x: 400, y: 468 }),
       ]),
+      // Shifting kinetic barriers that challenge timing without trapping the player
+      movingPlatforms: Object.freeze([
+        Object.freeze({
+          baseX: 400,
+          y: 222,
+          w: 118,
+          h: 16,
+          rangeX: 110,
+          speed: 1.3,
+          phase: 0,
+        }),
+        Object.freeze({
+          baseX: 400,
+          y: 362,
+          w: 118,
+          h: 16,
+          rangeX: 110,
+          speed: 1.3,
+          phase: Math.PI,
+        }),
+      ]),
     }),
   ]),
   // Symmetric decorative metallic platforms (kept cool-toned for foreground clarity)
@@ -177,6 +198,7 @@ const state = {
   player: null,
   coins: [],
   hazards: [],
+  movingPlatforms: [],
   collectEffects: [],
   hitEffects: [],
   floatingTexts: [],
@@ -224,7 +246,18 @@ function createCoins(level = getCurrentLevel()) {
 }
 
 /**
- * Load a level by index, positioning the player, coins, and hazards.
+ * Create moving kinetic platforms for levels that define them (e.g. Level 2).
+ */
+function createMovingPlatforms(level = getCurrentLevel()) {
+  const defs = level.movingPlatforms || [];
+  return defs.map((def) => ({
+    ...def,
+    x: def.baseX - def.w / 2,
+  }));
+}
+
+/**
+ * Load a level by index, positioning the player, coins, hazards, and platforms.
  */
 function loadLevel(levelIndex = 0) {
   state.currentLevelIndex = Math.max(0, Math.min(levelIndex, CONFIG.levels.length - 1));
@@ -234,6 +267,7 @@ function loadLevel(levelIndex = 0) {
   clampPlayerToBounds(state.player);
   state.coins = createCoins(level);
   state.hazards = createHazards(level);
+  state.movingPlatforms = createMovingPlatforms(level);
   state.totalCoins = state.coins.length;
   state.coinsCollected = 0;
   state.levelBannerTimer = 2.4;
@@ -1175,6 +1209,123 @@ function drawCollectEffects() {
 }
 
 /**
+ * Advance moving stage platforms along smooth sinusoidal rail paths.
+ */
+function updateMovingPlatforms() {
+  for (const plat of state.movingPlatforms) {
+    const centerX = plat.baseX + Math.sin(state.elapsedTime * plat.speed + plat.phase) * plat.rangeX;
+    plat.x = centerX - plat.w / 2;
+  }
+}
+
+/**
+ * Resolve soft circle-vs-AABB collisions so shifting platforms deflect and
+ * block the magnet fairly without trapping it or causing unfair hits.
+ */
+function resolvePlayerPlatformCollisions() {
+  const player = state.player;
+  if (!player) {
+    return;
+  }
+
+  for (const plat of state.movingPlatforms) {
+    const closestX = Math.max(plat.x, Math.min(player.x, plat.x + plat.w));
+    const closestY = Math.max(plat.y, Math.min(player.y, plat.y + plat.h));
+    const dx = player.x - closestX;
+    const dy = player.y - closestY;
+    const distSq = dx * dx + dy * dy;
+
+    if (distSq < player.radius * player.radius) {
+      const dist = Math.sqrt(distSq);
+      if (dist > 0.001) {
+        const push = player.radius - dist;
+        player.x += (dx / dist) * push;
+        player.y += (dy / dist) * push;
+      } else {
+        // Fallback push vertically out of the platform centerline
+        const platCenterY = plat.y + plat.h / 2;
+        player.y = player.y < platCenterY
+          ? plat.y - player.radius
+          : plat.y + plat.h + player.radius;
+      }
+      clampPlayerToBounds(player);
+    }
+  }
+}
+
+/**
+ * Draw moving kinetic platforms along with their faint travel rails so
+ * players can anticipate motion and time their movement fairly.
+ */
+function drawMovingPlatforms() {
+  if (state.movingPlatforms.length === 0) {
+    return;
+  }
+
+  for (const plat of state.movingPlatforms) {
+    ctx.save();
+
+    // Travel rail showing exact horizontal range
+    const railLeft = plat.baseX - plat.rangeX - plat.w / 2 + 12;
+    const railRight = plat.baseX + plat.rangeX + plat.w / 2 - 12;
+    const railY = plat.y + plat.h / 2;
+
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 8]);
+    ctx.beginPath();
+    ctx.moveTo(railLeft, railY);
+    ctx.lineTo(railRight, railY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // End-stop nodes on the rail
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
+    ctx.beginPath();
+    ctx.arc(railLeft, railY, 3, 0, Math.PI * 2);
+    ctx.arc(railRight, railY, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Cast shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    traceRoundedRect(ctx, plat.x + 2, plat.y + 5, plat.w, plat.h, 6);
+    ctx.fill();
+
+    // Metallic sliding platform body
+    const bodyGrad = ctx.createLinearGradient(0, plat.y, 0, plat.y + plat.h);
+    bodyGrad.addColorStop(0, '#475569');
+    bodyGrad.addColorStop(0.5, '#1e293b');
+    bodyGrad.addColorStop(1, '#0f172a');
+    ctx.fillStyle = bodyGrad;
+    traceRoundedRect(ctx, plat.x, plat.y, plat.w, plat.h, 6);
+    ctx.fill();
+
+    // Glowing cyan energy rim
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 1.6;
+    ctx.shadowColor = '#38bdf8';
+    ctx.shadowBlur = 10;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Bright top bevel highlight
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.5)';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(plat.x + 8, plat.y + 2);
+    ctx.lineTo(plat.x + plat.w - 8, plat.y + 2);
+    ctx.stroke();
+
+    // Center kinetic indicator bar
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.78)';
+    traceRoundedRect(ctx, plat.x + plat.w / 2 - 22, plat.y + plat.h / 2 - 2, 44, 4, 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+}
+
+/**
  * Advance simulation state by delta time (in seconds).
  */
 function update(dt) {
@@ -1185,7 +1336,9 @@ function update(dt) {
   }
 
   if (state.phase === 'playing') {
+    updateMovingPlatforms();
     updatePlayer(dt);
+    resolvePlayerPlatformCollisions();
     checkCoinCollisions();
     checkHazardCollisions();
   }
@@ -1706,6 +1859,7 @@ function render() {
   drawAmbientParticles();
 
   if (state.phase === 'playing' || state.phase === 'gameover' || state.phase === 'levelcomplete') {
+    drawMovingPlatforms();
     drawCoins();
     drawHazards();
     drawPlayerMagnet();
