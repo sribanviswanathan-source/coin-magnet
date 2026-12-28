@@ -21,6 +21,28 @@ const CONFIG = Object.freeze({
     startX: 400,
     startY: 300,
   }),
+  coins: Object.freeze({
+    radius: 13,
+    value: 10,
+    // Well-distributed positions across the playable arena (clear of borders & player start)
+    layout: Object.freeze([
+      Object.freeze({ x: 105, y: 92 }),
+      Object.freeze({ x: 260, y: 84 }),
+      Object.freeze({ x: 540, y: 84 }),
+      Object.freeze({ x: 695, y: 92 }),
+      Object.freeze({ x: 168, y: 140 }),
+      Object.freeze({ x: 632, y: 140 }),
+      Object.freeze({ x: 96, y: 295 }),
+      Object.freeze({ x: 224, y: 295 }),
+      Object.freeze({ x: 576, y: 295 }),
+      Object.freeze({ x: 704, y: 295 }),
+      Object.freeze({ x: 168, y: 420 }),
+      Object.freeze({ x: 632, y: 420 }),
+      Object.freeze({ x: 110, y: 515 }),
+      Object.freeze({ x: 400, y: 494 }),
+      Object.freeze({ x: 690, y: 515 }),
+    ]),
+  }),
   // Symmetric decorative metallic platforms (kept cool-toned for foreground clarity)
   platforms: Object.freeze([
     Object.freeze({ x: 86, y: 152, w: 164, h: 18 }),
@@ -81,8 +103,27 @@ const state = {
   particles: [],
   envCanvas: null,
   player: null,
+  coins: [],
   keysDown: new Set(),
 };
+
+/**
+ * Create the initial set of collectible golden coins distributed evenly
+ * across the playable arena.
+ */
+function createCoins() {
+  const { radius, value, layout } = CONFIG.coins;
+  return layout.map((pos, index) => ({
+    x: pos.x,
+    y: pos.y,
+    vx: 0,
+    vy: 0,
+    radius,
+    value,
+    phase: index * 0.55,
+    collected: false,
+  }));
+}
 
 const MOVEMENT_KEYS = Object.freeze({
   ArrowUp: 'up',
@@ -687,6 +728,7 @@ function setPhase(nextPhase) {
   if (!isMenu) {
     state.player = createPlayer();
     clampPlayerToBounds(state.player);
+    state.coins = createCoins();
   }
 
   if (dom.startOverlay) {
@@ -807,6 +849,114 @@ function drawAmbientParticles() {
     ctx.fill();
   }
   ctx.restore();
+}
+
+/**
+ * Draw a single collectible golden coin with metallic sheen, halo glow,
+ * subtle 3D shimmer spin, and a sparkle glint.
+ */
+function drawCoin(coin) {
+  const t = state.elapsedTime;
+  const bobY = Math.sin(t * 3.1 + coin.phase) * 2.4;
+  const scaleX = 0.82 + 0.18 * Math.abs(Math.cos(t * 2.1 + coin.phase));
+  const r = coin.radius;
+
+  ctx.save();
+  ctx.translate(coin.x, coin.y + bobY);
+
+  // Soft warm golden glow beneath/around coin for instant readability
+  const halo = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 1.9);
+  halo.addColorStop(0, 'rgba(250, 204, 21, 0.38)');
+  halo.addColorStop(0.6, 'rgba(245, 158, 11, 0.12)');
+  halo.addColorStop(1, 'rgba(245, 158, 11, 0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 1.9, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Subtle grounded shadow
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+  ctx.beginPath();
+  ctx.ellipse(0, r + 4 - bobY * 0.4, r * 0.72, 3.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Apply gentle horizontal spin scale
+  ctx.scale(scaleX, 1);
+
+  // Outer deep-gold edge rim
+  ctx.fillStyle = '#b45309';
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Main metallic gold face
+  const faceGrad = ctx.createRadialGradient(-r * 0.32, -r * 0.32, r * 0.1, 0, 0, r);
+  faceGrad.addColorStop(0, '#fef9c3');
+  faceGrad.addColorStop(0.45, '#fde047');
+  faceGrad.addColorStop(0.85, '#f59e0b');
+  faceGrad.addColorStop(1, '#d97706');
+  ctx.fillStyle = faceGrad;
+  ctx.beginPath();
+  ctx.arc(0, 0, r - 1.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Inner embossed coin ring
+  ctx.strokeStyle = 'rgba(146, 64, 14, 0.55)';
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.7, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Crisp emblem inside the coin
+  ctx.fillStyle = '#92400e';
+  ctx.font = '900 12px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('$', 0, 0.6);
+
+  // Bright top-left specular highlight
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+  ctx.beginPath();
+  ctx.ellipse(-r * 0.34, -r * 0.36, r * 0.24, r * 0.14, -Math.PI / 4, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+
+  // Periodic twinkle star glint on the upper-right rim
+  const twinkle = Math.sin(t * 4.5 + coin.phase * 2.3);
+  if (twinkle > 0.78) {
+    const s = (twinkle - 0.78) / 0.22;
+    const gx = coin.x + r * 0.68;
+    const gy = coin.y + bobY - r * 0.65;
+    ctx.save();
+    ctx.translate(gx, gy);
+    ctx.globalAlpha = s * 0.9;
+    ctx.fillStyle = '#fef9c3';
+    const arm = 4.5 * s;
+    ctx.beginPath();
+    ctx.moveTo(0, -arm);
+    ctx.lineTo(arm * 0.28, -arm * 0.28);
+    ctx.lineTo(arm, 0);
+    ctx.lineTo(arm * 0.28, arm * 0.28);
+    ctx.lineTo(0, arm);
+    ctx.lineTo(-arm * 0.28, arm * 0.28);
+    ctx.lineTo(-arm, 0);
+    ctx.lineTo(-arm * 0.28, -arm * 0.28);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+/**
+ * Draw all active collectible coins.
+ */
+function drawCoins() {
+  for (const coin of state.coins) {
+    if (!coin.collected) {
+      drawCoin(coin);
+    }
+  }
 }
 
 /**
@@ -975,6 +1125,7 @@ function render() {
   drawAmbientParticles();
 
   if (state.phase === 'playing') {
+    drawCoins();
     drawPlayerMagnet();
   }
 }
@@ -1094,6 +1245,7 @@ function init() {
   configureCanvas();
   state.player = createPlayer();
   clampPlayerToBounds(state.player);
+  state.coins = createCoins();
   createAmbientParticles();
   updateHud();
   bindEvents();
