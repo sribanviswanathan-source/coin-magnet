@@ -164,6 +164,7 @@ const dom = {
   bestScore: document.getElementById('bestScoreDisplay'),
   startOverlay: document.getElementById('startOverlay'),
   startButton: document.getElementById('startButton'),
+  soundToggleButton: document.getElementById('soundToggleButton'),
   menuButton: document.getElementById('menuButton'),
   gameOverOverlay: document.getElementById('gameOverOverlay'),
   retryButton: document.getElementById('retryButton'),
@@ -183,7 +184,8 @@ const dom = {
 const ctx = dom.canvas ? dom.canvas.getContext('2d', { alpha: false }) : null;
 
 const state = {
-  phase: 'menu', // 'menu' | 'playing' | 'gameover'
+  phase: 'menu', // 'menu' | 'playing' | 'gameover' | 'levelcomplete'
+  soundEnabled: true,
   currentLevelIndex: 0,
   levelBannerTimer: 0,
   timeRemaining: null,
@@ -857,6 +859,86 @@ function createAmbientParticles() {
   });
 }
 
+/* --------------------------------------------------------------------------
+   Web Audio Synthesizer (zero external asset dependencies)
+   -------------------------------------------------------------------------- */
+
+const sound = {
+  ctx: null,
+
+  ensureContext() {
+    if (!state.soundEnabled) {
+      return null;
+    }
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) {
+        return null;
+      }
+      this.ctx = new AudioCtx();
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  },
+
+  playTone(freq, endFreq, duration, type = 'sine', volume = 0.12, delay = 0) {
+    const audioCtx = this.ensureContext();
+    if (!audioCtx) {
+      return;
+    }
+    const start = audioCtx.currentTime + delay;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, start);
+    if (endFreq !== freq) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), start + duration);
+    }
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.linearRampToValueAtTime(volume, start + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(start);
+    osc.stop(start + duration + 0.02);
+  },
+
+  coin() {
+    this.playTone(880, 1174, 0.08, 'triangle', 0.13, 0);
+    this.playTone(1318, 1568, 0.12, 'sine', 0.11, 0.055);
+  },
+
+  click() {
+    this.playTone(520, 680, 0.06, 'sine', 0.09, 0);
+  },
+
+  levelComplete() {
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((freq, i) => {
+      this.playTone(freq, freq, 0.16, 'triangle', 0.12, i * 0.09);
+    });
+  },
+
+  gameOver() {
+    this.playTone(260, 120, 0.22, 'sawtooth', 0.11, 0);
+    this.playTone(165, 72, 0.34, 'square', 0.07, 0.14);
+  },
+};
+
+function toggleSound() {
+  state.soundEnabled = !state.soundEnabled;
+  if (dom.soundToggleButton) {
+    dom.soundToggleButton.classList.toggle('is-muted', !state.soundEnabled);
+    dom.soundToggleButton.setAttribute('aria-pressed', String(!state.soundEnabled));
+    dom.soundToggleButton.setAttribute('aria-label', state.soundEnabled ? 'Mute sound' : 'Unmute sound');
+  }
+  if (state.soundEnabled) {
+    sound.click();
+  }
+}
+
 /**
  * Trigger a brief arcade pop animation on a HUD pill element.
  */
@@ -1034,6 +1116,7 @@ function checkCoinCollisions() {
         state.bestScore = state.score;
       }
       spawnCoinCollectEffect(coin.x, coin.y, coin.value);
+      sound.coin();
       collectedAny = true;
     }
   }
@@ -1043,6 +1126,7 @@ function checkCoinCollisions() {
     updateHud(true);
 
     if (state.coins.length === 0) {
+      sound.levelComplete();
       setPhase('levelcomplete');
     }
   }
@@ -1090,6 +1174,7 @@ function triggerGameOver(hazard) {
 
   state.hitFlash = 1;
   state.screenShake = 12;
+  sound.gameOver();
   spawnHazardHitEffect(impactX, impactY);
   setPhase('gameover');
 }
@@ -1352,6 +1437,7 @@ function triggerTimeOut() {
 
   state.hitFlash = 0.85;
   state.screenShake = 8;
+  sound.gameOver();
   setPhase('gameover');
 }
 
@@ -1970,32 +2056,41 @@ function stopLoop() {
  * Wire up UI button, keyboard, visibility, and resize listeners.
  */
 function bindEvents() {
+  if (dom.soundToggleButton) {
+    dom.soundToggleButton.addEventListener('click', toggleSound);
+  }
+
   if (dom.startButton) {
     dom.startButton.addEventListener('click', () => {
+      sound.click();
       setPhase('playing');
     });
   }
 
   if (dom.menuButton) {
     dom.menuButton.addEventListener('click', () => {
+      sound.click();
       setPhase('menu');
     });
   }
 
   if (dom.retryButton) {
     dom.retryButton.addEventListener('click', () => {
+      sound.click();
       setPhase('playing');
     });
   }
 
   if (dom.gameOverMenuButton) {
     dom.gameOverMenuButton.addEventListener('click', () => {
+      sound.click();
       setPhase('menu');
     });
   }
 
   if (dom.nextLevelButton) {
     dom.nextLevelButton.addEventListener('click', () => {
+      sound.click();
       const nextIndex = state.currentLevelIndex + 1;
       const hasNextLevel = nextIndex < CONFIG.levels.length;
       setPhase('playing', {
@@ -2007,6 +2102,7 @@ function bindEvents() {
 
   if (dom.levelCompleteMenuButton) {
     dom.levelCompleteMenuButton.addEventListener('click', () => {
+      sound.click();
       setPhase('menu');
     });
   }
