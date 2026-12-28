@@ -1,7 +1,7 @@
 'use strict';
 
 /* ==========================================================================
-   Coin Magnet – Core Setup, UI State & Arcade Canvas Backdrop
+   Coin Magnet – Core Canvas Loop & Dark Metallic Arcade Environment
    ========================================================================== */
 
 const CONFIG = Object.freeze({
@@ -10,18 +10,41 @@ const CONFIG = Object.freeze({
   maxDpr: 2,
   maxDeltaTime: 0.05,
   gridSize: 40,
-  ambientParticleCount: 28,
+  ambientParticleCount: 24,
+  frameInset: 18,
+  // Symmetric decorative metallic platforms (kept cool-toned for foreground clarity)
+  platforms: Object.freeze([
+    Object.freeze({ x: 86, y: 152, w: 164, h: 18 }),
+    Object.freeze({ x: 550, y: 152, w: 164, h: 18 }),
+    Object.freeze({ x: 86, y: 432, w: 164, h: 18 }),
+    Object.freeze({ x: 550, y: 432, w: 164, h: 18 }),
+    Object.freeze({ x: 274, y: 508, w: 252, h: 16 }),
+  ]),
   colors: {
-    bgTop: '#160f3d',
-    bgBottom: '#09061b',
-    gridLine: 'rgba(34, 211, 238, 0.08)',
-    borderOuter: 'rgba(34, 211, 238, 0.35)',
-    borderInner: 'rgba(250, 204, 21, 0.25)',
-    fieldRing: 'rgba(34, 211, 238, 0.28)',
-    fieldRingAccent: 'rgba(250, 204, 21, 0.22)',
+    // Dark metallic environment palette (reserves gold & red for gameplay clarity)
+    metalTop: '#1a2332',
+    metalMid: '#111722',
+    metalBottom: '#0a0e16',
+    panelSeam: 'rgba(148, 163, 184, 0.09)',
+    gridMinor: 'rgba(148, 163, 184, 0.05)',
+    gridMajor: 'rgba(56, 189, 248, 0.09)',
+    fieldLine: 'rgba(56, 189, 248, 0.11)',
+    fieldLineAlt: 'rgba(125, 211, 252, 0.06)',
+    borderFrame: '#161e2c',
+    borderGlow: '#38bdf8',
+    borderInner: 'rgba(125, 211, 252, 0.35)',
+    platformTop: '#334155',
+    platformMid: '#1e293b',
+    platformBottom: '#0f172a',
+    platformHighlight: 'rgba(226, 232, 240, 0.28)',
+    platformLed: 'rgba(56, 189, 248, 0.65)',
+    rivetLight: '#64748b',
+    rivetDark: '#0b1019',
+    // Subtle cool-toned motes so players never confuse them with gold coins or red hazards
+    particles: ['#7dd3fc', '#94a3b8', '#38bdf8', '#cbd5e1'],
+    // Foreground / status text
     title: '#facc15',
     subtitle: '#cbd5e1',
-    particles: ['#facc15', '#22d3ee', '#e879f9', '#fde047'],
   },
 });
 
@@ -40,13 +63,422 @@ const state = {
   phase: 'menu', // 'menu' | 'playing'
   score: 0,
   bestScore: 0,
+  dpr: 1,
   lastTimestamp: 0,
   deltaTime: 0,
   elapsedTime: 0,
   rafId: null,
   isRunning: false,
   particles: [],
+  envCanvas: null,
 };
+
+/**
+ * Draw a rounded rectangle path compatible with all modern browsers.
+ */
+function traceRoundedRect(targetCtx, x, y, width, height, radius) {
+  const r = Math.min(radius, width / 2, height / 2);
+  targetCtx.beginPath();
+  targetCtx.moveTo(x + r, y);
+  targetCtx.lineTo(x + width - r, y);
+  targetCtx.quadraticCurveTo(x + width, y, x + width, y + r);
+  targetCtx.lineTo(x + width, y + height - r);
+  targetCtx.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+  targetCtx.lineTo(x + r, y + height);
+  targetCtx.quadraticCurveTo(x, y + height, x, y + height - r);
+  targetCtx.lineTo(x, y + r);
+  targetCtx.quadraticCurveTo(x, y, x + r, y);
+  targetCtx.closePath();
+}
+
+/**
+ * Draw a small metallic rivet bolt for industrial arcade detail.
+ */
+function drawRivet(targetCtx, x, y, radius = 2.6) {
+  targetCtx.fillStyle = CONFIG.colors.rivetDark;
+  targetCtx.beginPath();
+  targetCtx.arc(x, y + 0.8, radius, 0, Math.PI * 2);
+  targetCtx.fill();
+
+  targetCtx.fillStyle = CONFIG.colors.rivetLight;
+  targetCtx.beginPath();
+  targetCtx.arc(x, y, radius * 0.72, 0, Math.PI * 2);
+  targetCtx.fill();
+
+  targetCtx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+  targetCtx.beginPath();
+  targetCtx.arc(x - radius * 0.22, y - radius * 0.22, radius * 0.26, 0, Math.PI * 2);
+  targetCtx.fill();
+}
+
+/**
+ * Draw the static dark metallic base plate, brushed texture, and panel seams.
+ */
+function drawMetallicBase(targetCtx) {
+  const { width, height, gridSize, colors } = CONFIG;
+
+  const baseGrad = targetCtx.createLinearGradient(0, 0, 0, height);
+  baseGrad.addColorStop(0, colors.metalTop);
+  baseGrad.addColorStop(0.5, colors.metalMid);
+  baseGrad.addColorStop(1, colors.metalBottom);
+  targetCtx.fillStyle = baseGrad;
+  targetCtx.fillRect(0, 0, width, height);
+
+  // Overhead soft studio sheen to accentuate metallic depth
+  const sheen = targetCtx.createRadialGradient(
+    width / 2,
+    height * 0.42,
+    30,
+    width / 2,
+    height * 0.48,
+    460
+  );
+  sheen.addColorStop(0, 'rgba(56, 189, 248, 0.08)');
+  sheen.addColorStop(0.5, 'rgba(30, 41, 59, 0.04)');
+  sheen.addColorStop(1, 'rgba(5, 8, 14, 0.46)');
+  targetCtx.fillStyle = sheen;
+  targetCtx.fillRect(0, 0, width, height);
+
+  // Subtle horizontal brushed-steel striations
+  for (let y = 0; y < height; y += 3) {
+    targetCtx.fillStyle = y % 6 === 0
+      ? 'rgba(255, 255, 255, 0.014)'
+      : 'rgba(0, 0, 0, 0.055)';
+    targetCtx.fillRect(0, y, width, 1);
+  }
+
+  // Minor & major recessed floor grid for spatial clarity
+  targetCtx.lineWidth = 1;
+  targetCtx.strokeStyle = colors.gridMinor;
+  targetCtx.beginPath();
+  for (let x = gridSize; x < width; x += gridSize) {
+    targetCtx.moveTo(x + 0.5, 0);
+    targetCtx.lineTo(x + 0.5, height);
+  }
+  for (let y = gridSize; y < height; y += gridSize) {
+    targetCtx.moveTo(0, y + 0.5);
+    targetCtx.lineTo(width, y + 0.5);
+  }
+  targetCtx.stroke();
+
+  targetCtx.strokeStyle = colors.gridMajor;
+  targetCtx.beginPath();
+  for (let x = gridSize * 4; x < width; x += gridSize * 4) {
+    targetCtx.moveTo(x + 0.5, 0);
+    targetCtx.lineTo(x + 0.5, height);
+  }
+  for (let y = gridSize * 3; y < height; y += gridSize * 3) {
+    targetCtx.moveTo(0, y + 0.5);
+    targetCtx.lineTo(width, y + 0.5);
+  }
+  targetCtx.stroke();
+
+  // Subtle crosshair markers at major intersections
+  targetCtx.strokeStyle = 'rgba(125, 211, 252, 0.16)';
+  targetCtx.beginPath();
+  for (let x = gridSize * 4; x < width; x += gridSize * 4) {
+    for (let y = gridSize * 3; y < height; y += gridSize * 3) {
+      targetCtx.moveTo(x - 5, y + 0.5);
+      targetCtx.lineTo(x + 6, y + 0.5);
+      targetCtx.moveTo(x + 0.5, y - 5);
+      targetCtx.lineTo(x + 0.5, y + 6);
+    }
+  }
+  targetCtx.stroke();
+
+  // Subtle recessed metallic hull panel outline
+  targetCtx.strokeStyle = colors.panelSeam;
+  targetCtx.lineWidth = 1.5;
+  traceRoundedRect(targetCtx, 42, 42, width - 84, height - 84, 18);
+  targetCtx.stroke();
+}
+
+/**
+ * Draw decorative dipole magnetic field lines and central induction hub.
+ */
+function drawMagneticFieldPattern(targetCtx) {
+  const { width, height, colors } = CONFIG;
+  const cx = width / 2;
+  const cy = height / 2;
+
+  targetCtx.save();
+
+  // Concentric induction core rings in the center playfield
+  const coreRadii = [56, 108, 168];
+  coreRadii.forEach((radius, idx) => {
+    targetCtx.beginPath();
+    targetCtx.arc(cx, cy, radius, 0, Math.PI * 2);
+    targetCtx.strokeStyle = idx === 1 ? colors.fieldLine : colors.fieldLineAlt;
+    targetCtx.lineWidth = idx === 1 ? 1.5 : 1;
+    if (idx === 2) {
+      targetCtx.setLineDash([8, 10]);
+    } else {
+      targetCtx.setLineDash([]);
+    }
+    targetCtx.stroke();
+  });
+
+  // Dipole flux loops arcing cleanly on left and right sides
+  targetCtx.setLineDash([5, 7]);
+  targetCtx.strokeStyle = colors.fieldLine;
+  targetCtx.lineWidth = 1.3;
+
+  const loopHeights = [96, 158, 224];
+  for (const offsetY of loopHeights) {
+    // Left dipole arc
+    targetCtx.beginPath();
+    targetCtx.moveTo(cx - 24, cy);
+    targetCtx.bezierCurveTo(
+      cx - 190, cy - offsetY * 1.1,
+      cx - 330, cy - offsetY * 0.45,
+      cx - 355, cy
+    );
+    targetCtx.bezierCurveTo(
+      cx - 330, cy + offsetY * 0.45,
+      cx - 190, cy + offsetY * 1.1,
+      cx - 24, cy
+    );
+    targetCtx.stroke();
+
+    // Right dipole arc
+    targetCtx.beginPath();
+    targetCtx.moveTo(cx + 24, cy);
+    targetCtx.bezierCurveTo(
+      cx + 190, cy - offsetY * 1.1,
+      cx + 330, cy - offsetY * 0.45,
+      cx + 355, cy
+    );
+    targetCtx.bezierCurveTo(
+      cx + 330, cy + offsetY * 0.45,
+      cx + 190, cy + offsetY * 1.1,
+      cx + 24, cy
+    );
+    targetCtx.stroke();
+  }
+
+  // Subtle center core emblem (dark recessed induction disc)
+  targetCtx.setLineDash([]);
+  targetCtx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+  targetCtx.beginPath();
+  targetCtx.arc(cx, cy, 32, 0, Math.PI * 2);
+  targetCtx.fill();
+
+  targetCtx.strokeStyle = 'rgba(56, 189, 248, 0.24)';
+  targetCtx.lineWidth = 2;
+  targetCtx.stroke();
+
+  // Four quiet cardinal compass ticks around the center hub
+  targetCtx.strokeStyle = 'rgba(125, 211, 252, 0.22)';
+  targetCtx.lineWidth = 2;
+  targetCtx.beginPath();
+  targetCtx.moveTo(cx - 46, cy);
+  targetCtx.lineTo(cx - 34, cy);
+  targetCtx.moveTo(cx + 34, cy);
+  targetCtx.lineTo(cx + 46, cy);
+  targetCtx.moveTo(cx, cy - 46);
+  targetCtx.lineTo(cx, cy - 34);
+  targetCtx.moveTo(cx, cy + 34);
+  targetCtx.lineTo(cx, cy + 46);
+  targetCtx.stroke();
+
+  targetCtx.restore();
+}
+
+/**
+ * Draw decorative metallic arena platforms with beveled edges, rivets,
+ * and recessed cool-cyan underglow strips.
+ */
+function drawStaticPlatforms(targetCtx) {
+  const { platforms, colors } = CONFIG;
+
+  for (const plat of platforms) {
+    targetCtx.save();
+
+    // Soft cast shadow beneath the platform for grounded depth
+    targetCtx.fillStyle = 'rgba(0, 0, 0, 0.48)';
+    traceRoundedRect(targetCtx, plat.x + 2, plat.y + 6, plat.w, plat.h, 6);
+    targetCtx.fill();
+
+    // Main brushed-steel platform body
+    const platGrad = targetCtx.createLinearGradient(0, plat.y, 0, plat.y + plat.h);
+    platGrad.addColorStop(0, colors.platformTop);
+    platGrad.addColorStop(0.55, colors.platformMid);
+    platGrad.addColorStop(1, colors.platformBottom);
+    targetCtx.fillStyle = platGrad;
+    traceRoundedRect(targetCtx, plat.x, plat.y, plat.w, plat.h, 6);
+    targetCtx.fill();
+
+    // Outer steel edge outline
+    targetCtx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+    targetCtx.lineWidth = 1.2;
+    targetCtx.stroke();
+
+    // Crisp top bevel highlight
+    targetCtx.strokeStyle = colors.platformHighlight;
+    targetCtx.lineWidth = 1.5;
+    targetCtx.beginPath();
+    targetCtx.moveTo(plat.x + 8, plat.y + 2);
+    targetCtx.lineTo(plat.x + plat.w - 8, plat.y + 2);
+    targetCtx.stroke();
+
+    // Subtle recessed LED underglow strip (static base)
+    targetCtx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+    traceRoundedRect(targetCtx, plat.x + 18, plat.y + plat.h - 4, plat.w - 36, 2.5, 2);
+    targetCtx.fill();
+
+    // Industrial end rivets
+    drawRivet(targetCtx, plat.x + 10, plat.y + plat.h / 2, 2.2);
+    drawRivet(targetCtx, plat.x + plat.w - 10, plat.y + plat.h / 2, 2.2);
+
+    // Subtle center groove ticks
+    const tickSpacing = 28;
+    const startX = plat.x + 36;
+    const endX = plat.x + plat.w - 36;
+    targetCtx.strokeStyle = 'rgba(15, 23, 42, 0.65)';
+    targetCtx.lineWidth = 1;
+    targetCtx.beginPath();
+    for (let tx = startX; tx <= endX; tx += tickSpacing) {
+      targetCtx.moveTo(tx, plat.y + 5);
+      targetCtx.lineTo(tx, plat.y + plat.h - 6);
+    }
+    targetCtx.stroke();
+
+    targetCtx.restore();
+  }
+}
+
+/**
+ * Draw the outer dark steel border frame, neon cyan perimeter glow,
+ * corner reinforcement brackets, and perimeter rivets.
+ */
+function drawGlowingBorderFrame(targetCtx) {
+  const { width, height, frameInset, colors } = CONFIG;
+
+  targetCtx.save();
+
+  // Outer beveled metal wall band
+  targetCtx.strokeStyle = colors.borderFrame;
+  targetCtx.lineWidth = frameInset * 2;
+  targetCtx.strokeRect(0, 0, width, height);
+
+  // Inner dark shadow separating wall from playfield floor
+  targetCtx.strokeStyle = 'rgba(0, 0, 0, 0.58)';
+  targetCtx.lineWidth = 6;
+  traceRoundedRect(
+    targetCtx,
+    frameInset + 1,
+    frameInset + 1,
+    width - (frameInset + 1) * 2,
+    height - (frameInset + 1) * 2,
+    12
+  );
+  targetCtx.stroke();
+
+  // Glowing neon cyan perimeter border
+  targetCtx.strokeStyle = colors.borderGlow;
+  targetCtx.lineWidth = 2;
+  targetCtx.shadowColor = colors.borderGlow;
+  targetCtx.shadowBlur = 14;
+  traceRoundedRect(
+    targetCtx,
+    frameInset,
+    frameInset,
+    width - frameInset * 2,
+    height - frameInset * 2,
+    12
+  );
+  targetCtx.stroke();
+
+  // Secondary crisp highlight line
+  targetCtx.shadowBlur = 0;
+  targetCtx.strokeStyle = colors.borderInner;
+  targetCtx.lineWidth = 1;
+  traceRoundedRect(
+    targetCtx,
+    frameInset + 5,
+    frameInset + 5,
+    width - (frameInset + 5) * 2,
+    height - (frameInset + 5) * 2,
+    9
+  );
+  targetCtx.stroke();
+
+  // Corner metallic L-brackets with subtle glow
+  const bracketLen = 34;
+  const bOff = 10;
+  const corners = [
+    [bOff, bOff, 1, 1],
+    [width - bOff, bOff, -1, 1],
+    [bOff, height - bOff, 1, -1],
+    [width - bOff, height - bOff, -1, -1],
+  ];
+
+  targetCtx.strokeStyle = '#7dd3fc';
+  targetCtx.lineWidth = 3;
+  targetCtx.lineCap = 'round';
+  targetCtx.shadowColor = colors.borderGlow;
+  targetCtx.shadowBlur = 8;
+  targetCtx.beginPath();
+  for (const [cx, cy, dx, dy] of corners) {
+    targetCtx.moveTo(cx + dx * bracketLen, cy);
+    targetCtx.lineTo(cx, cy);
+    targetCtx.lineTo(cx, cy + dy * bracketLen);
+  }
+  targetCtx.stroke();
+  targetCtx.shadowBlur = 0;
+
+  // Perimeter emitter power-conduit ticks at midpoints
+  targetCtx.fillStyle = 'rgba(56, 189, 248, 0.55)';
+  targetCtx.fillRect(width / 2 - 42, frameInset - 2, 84, 4);
+  targetCtx.fillRect(width / 2 - 42, height - frameInset - 2, 84, 4);
+  targetCtx.fillRect(frameInset - 2, height / 2 - 36, 4, 72);
+  targetCtx.fillRect(width - frameInset - 2, height / 2 - 36, 4, 72);
+
+  // Subtle corner & midpoint rivets on outer steel frame
+  const rivetPositions = [
+    [62, 9],
+    [width - 62, 9],
+    [62, height - 9],
+    [width - 62, height - 9],
+    [width / 2 - 64, 9],
+    [width / 2 + 64, 9],
+    [width / 2 - 64, height - 9],
+    [width / 2 + 64, height - 9],
+    [9, 64],
+    [9, height - 64],
+    [width - 9, 64],
+    [width - 9, height - 64],
+  ];
+  for (const [rx, ry] of rivetPositions) {
+    drawRivet(targetCtx, rx, ry, 2.5);
+  }
+
+  targetCtx.restore();
+}
+
+/**
+ * Pre-render the static dark metallic environment to an offscreen canvas so
+ * every animation frame blits the detailed scene in a single draw call.
+ */
+function buildEnvironmentLayer() {
+  const offscreen = document.createElement('canvas');
+  offscreen.width = CONFIG.width * state.dpr;
+  offscreen.height = CONFIG.height * state.dpr;
+
+  const offCtx = offscreen.getContext('2d');
+  if (!offCtx) {
+    state.envCanvas = null;
+    return;
+  }
+
+  offCtx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+  drawMetallicBase(offCtx);
+  drawMagneticFieldPattern(offCtx);
+  drawStaticPlatforms(offCtx);
+  drawGlowingBorderFrame(offCtx);
+
+  state.envCanvas = offscreen;
+}
 
 /**
  * Configure the canvas backing store for crisp HiDPI rendering while keeping
@@ -57,10 +489,13 @@ function configureCanvas() {
     return;
   }
 
-  const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, CONFIG.maxDpr));
-  dom.canvas.width = CONFIG.width * dpr;
-  dom.canvas.height = CONFIG.height * dpr;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const nextDpr = Math.max(1, Math.min(window.devicePixelRatio || 1, CONFIG.maxDpr));
+  state.dpr = nextDpr;
+  dom.canvas.width = CONFIG.width * nextDpr;
+  dom.canvas.height = CONFIG.height * nextDpr;
+  ctx.setTransform(nextDpr, 0, 0, nextDpr, 0, 0);
+
+  buildEnvironmentLayer();
 }
 
 /**
@@ -71,19 +506,20 @@ function clearCanvas() {
 }
 
 /**
- * Create soft floating arcade particles for visual atmosphere on the canvas.
+ * Create cool, low-key floating ion motes for depth without reducing
+ * visibility of future bright coins or warning-colored hazards.
  */
 function createAmbientParticles() {
   state.particles = Array.from({ length: CONFIG.ambientParticleCount }, (_, index) => {
     const color = CONFIG.colors.particles[index % CONFIG.colors.particles.length];
     return {
-      x: Math.random() * CONFIG.width,
-      y: Math.random() * CONFIG.height,
-      radius: 1.5 + Math.random() * 2.8,
-      speedY: 12 + Math.random() * 20,
+      x: CONFIG.frameInset + Math.random() * (CONFIG.width - CONFIG.frameInset * 2),
+      y: CONFIG.frameInset + Math.random() * (CONFIG.height - CONFIG.frameInset * 2),
+      radius: 1.1 + Math.random() * 1.9,
+      speedY: 8 + Math.random() * 16,
       driftPhase: Math.random() * Math.PI * 2,
-      driftAmp: 10 + Math.random() * 18,
-      alpha: 0.22 + Math.random() * 0.45,
+      driftAmp: 8 + Math.random() * 14,
+      alpha: 0.14 + Math.random() * 0.24,
       color,
     };
   });
@@ -127,142 +563,126 @@ function setPhase(nextPhase) {
 
 /**
  * Advance simulation state by delta time (in seconds).
- * Full gameplay mechanics will be plugged in here in upcoming commits.
  */
 function update(dt) {
   state.elapsedTime += dt;
 
+  const minBound = CONFIG.frameInset + 4;
+  const maxX = CONFIG.width - minBound;
+  const maxY = CONFIG.height - minBound;
+
   for (const p of state.particles) {
     p.y -= p.speedY * dt;
-    p.x += Math.sin(state.elapsedTime * 1.1 + p.driftPhase) * p.driftAmp * dt;
+    p.x += Math.sin(state.elapsedTime * 0.9 + p.driftPhase) * p.driftAmp * dt;
 
-    if (p.y < -p.radius * 2) {
-      p.y = CONFIG.height + p.radius * 2;
-      p.x = Math.random() * CONFIG.width;
+    if (p.y < minBound) {
+      p.y = maxY;
+      p.x = minBound + Math.random() * (maxX - minBound);
     }
 
-    if (p.x < -10) {
-      p.x = CONFIG.width + 10;
-    } else if (p.x > CONFIG.width + 10) {
-      p.x = -10;
+    if (p.x < minBound) {
+      p.x = maxX;
+    } else if (p.x > maxX) {
+      p.x = minBound;
     }
   }
 }
 
 /**
- * Draw the vibrant gradient background and subtle neon grid.
+ * Draw the cached dark metallic arena environment.
  */
-function drawArenaBackground() {
-  const bgGradient = ctx.createLinearGradient(0, 0, 0, CONFIG.height);
-  bgGradient.addColorStop(0, CONFIG.colors.bgTop);
-  bgGradient.addColorStop(1, CONFIG.colors.bgBottom);
-  ctx.fillStyle = bgGradient;
-  ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
-
-  // Soft center spotlight glow
-  const glow = ctx.createRadialGradient(
-    CONFIG.width / 2,
-    CONFIG.height / 2,
-    20,
-    CONFIG.width / 2,
-    CONFIG.height / 2,
-    360
-  );
-  glow.addColorStop(0, 'rgba(124, 58, 237, 0.24)');
-  glow.addColorStop(0.55, 'rgba(34, 211, 238, 0.08)');
-  glow.addColorStop(1, 'rgba(9, 6, 27, 0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
-
-  // Subtle playfield grid
-  ctx.strokeStyle = CONFIG.colors.gridLine;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-
-  for (let x = CONFIG.gridSize; x < CONFIG.width; x += CONFIG.gridSize) {
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, CONFIG.height);
-  }
-
-  for (let y = CONFIG.gridSize; y < CONFIG.height; y += CONFIG.gridSize) {
-    ctx.moveTo(0, y);
-    ctx.lineTo(CONFIG.width, y);
-  }
-
-  ctx.stroke();
-}
-
-/**
- * Render floating background particles for an inviting arcade feel.
- */
-function drawAmbientParticles() {
-  for (const p of state.particles) {
-    ctx.save();
-    ctx.globalAlpha = p.alpha;
-    ctx.fillStyle = p.color;
-    ctx.shadowColor = p.color;
-    ctx.shadowBlur = 10;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+function drawEnvironment() {
+  if (state.envCanvas) {
+    ctx.drawImage(state.envCanvas, 0, 0, CONFIG.width, CONFIG.height);
+  } else {
+    drawMetallicBase(ctx);
+    drawMagneticFieldPattern(ctx);
+    drawStaticPlatforms(ctx);
+    drawGlowingBorderFrame(ctx);
   }
 }
 
 /**
- * Render inner decorative corner brackets around the arena.
+ * Draw subtle live magnetic pulse rings and pulsing platform LED strips so
+ * the environment feels powered without competing with gameplay elements.
  */
-function drawArenaFrame() {
+function drawEnvironmentEffects() {
+  const cx = CONFIG.width / 2;
+  const cy = CONFIG.height / 2;
+  const ledPulse = 0.35 + 0.25 * Math.sin(state.elapsedTime * 2.4);
+
   ctx.save();
-  ctx.strokeStyle = CONFIG.colors.borderOuter;
-  ctx.lineWidth = 2;
-  ctx.strokeRect(14, 14, CONFIG.width - 28, CONFIG.height - 28);
 
-  ctx.strokeStyle = CONFIG.colors.borderInner;
-  ctx.lineWidth = 1;
-  ctx.strokeRect(20, 20, CONFIG.width - 40, CONFIG.height - 40);
+  // Gentle expanding field pulses from the central induction core
+  for (let i = 0; i < 2; i += 1) {
+    const progress = (state.elapsedTime * 0.3 + i * 0.5) % 1;
+    const radius = 34 + progress * 150;
+    const alpha = (1 - progress) * 0.16;
+
+    ctx.strokeStyle = CONFIG.colors.borderGlow;
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Animated cyan LED underglow along decorative metallic platforms
+  ctx.fillStyle = CONFIG.colors.platformLed;
+  ctx.shadowColor = CONFIG.colors.borderGlow;
+  ctx.shadowBlur = 8;
+  ctx.globalAlpha = ledPulse;
+  for (const plat of CONFIG.platforms) {
+    traceRoundedRect(ctx, plat.x + 22, plat.y + plat.h - 4, plat.w - 44, 2.5, 2);
+    ctx.fill();
+  }
+
+  // Soft core power dot pulse
+  ctx.globalAlpha = 0.35 + 0.3 * Math.sin(state.elapsedTime * 3.2);
+  ctx.beginPath();
+  ctx.arc(cx, cy, 7, 0, Math.PI * 2);
+  ctx.fill();
+
   ctx.restore();
 }
 
 /**
- * Draw animated concentric magnetic pulse rings in the active canvas scene
- * to confirm smooth requestAnimationFrame rendering.
+ * Render subtle drifting ion motes for atmospheric depth.
  */
-function drawActiveScene() {
+function drawAmbientParticles() {
+  ctx.save();
+  for (const p of state.particles) {
+    ctx.globalAlpha = p.alpha;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/**
+ * Draw active scene overlay notice until gameplay entities are added.
+ */
+function drawActiveSceneOverlay() {
   const centerX = CONFIG.width / 2;
   const centerY = CONFIG.height / 2;
+  const pulse = 0.72 + 0.28 * Math.sin(state.elapsedTime * 2.8);
 
   ctx.save();
-
-  for (let i = 0; i < 3; i += 1) {
-    const progress = (state.elapsedTime * 0.45 + i / 3) % 1;
-    const radius = 50 + progress * 170;
-    const alpha = (1 - progress) * 0.45;
-
-    ctx.strokeStyle = i % 2 === 0 ? CONFIG.colors.fieldRing : CONFIG.colors.fieldRingAccent;
-    ctx.globalAlpha = alpha;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  const pulse = 0.72 + 0.28 * Math.sin(state.elapsedTime * 3);
-  ctx.globalAlpha = 1;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
   ctx.fillStyle = CONFIG.colors.title;
-  ctx.shadowColor = 'rgba(250, 204, 21, 0.35)';
-  ctx.shadowBlur = 18;
-  ctx.font = '900 36px system-ui, -apple-system, sans-serif';
-  ctx.fillText('CANVAS READY', centerX, centerY - 18);
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.7)';
+  ctx.shadowBlur = 12;
+  ctx.font = '900 32px system-ui, -apple-system, sans-serif';
+  ctx.fillText('ARENA ONLINE', centerX, centerY - 76);
 
-  ctx.shadowBlur = 0;
   ctx.globalAlpha = pulse;
   ctx.fillStyle = CONFIG.colors.subtitle;
-  ctx.font = '500 17px system-ui, -apple-system, sans-serif';
-  ctx.fillText('60 FPS render loop active — player & coins next', centerX, centerY + 22);
+  ctx.font = '500 16px system-ui, -apple-system, sans-serif';
+  ctx.fillText('Environment ready — magnet, coins & hazards next', centerX, centerY + 76);
 
   ctx.restore();
 }
@@ -272,12 +692,12 @@ function drawActiveScene() {
  */
 function render() {
   clearCanvas();
-  drawArenaBackground();
+  drawEnvironment();
+  drawEnvironmentEffects();
   drawAmbientParticles();
-  drawArenaFrame();
 
   if (state.phase === 'playing') {
-    drawActiveScene();
+    drawActiveSceneOverlay();
   }
 }
 
