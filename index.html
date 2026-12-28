@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Coin Magnet</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="game-shell">
+    <header class="game-header">
+      <h1 class="game-title">Coin Magnet</h1>
+      <div class="hud" id="hud" aria-label="Game status">
+        <span class="hud-item">Score: <strong id="scoreDisplay">0</strong></span>
+        <span class="hud-item">Best: <strong id="bestScoreDisplay">0</strong></span>
+      </div>
+    </header>
+
+    <section class="canvas-stage" aria-label="Coin Magnet game canvas">
+      <canvas id="gameCanvas" width="800" height="600">
+        Your browser does not support the HTML5 Canvas element.
+      </canvas>
+    </section>
+
+    <footer class="game-footer">
+      <p class="hint">Single-screen 2D Canvas setup ready.</p>
+    </footer>
+  </main>
+
+  <noscript>
+    <p class="noscript-warning">JavaScript is required to run Coin Magnet.</p>
+  </noscript>
+
+  <script src="game.js" defer></script>
+</body>
+</html>
