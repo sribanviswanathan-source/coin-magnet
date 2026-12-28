@@ -24,36 +24,40 @@ const CONFIG = Object.freeze({
   coins: Object.freeze({
     radius: 13,
     value: 10,
-    // Well-distributed positions across the playable arena (clear of borders & player start)
-    layout: Object.freeze([
-      Object.freeze({ x: 105, y: 92 }),
-      Object.freeze({ x: 260, y: 84 }),
-      Object.freeze({ x: 540, y: 84 }),
-      Object.freeze({ x: 695, y: 92 }),
-      Object.freeze({ x: 168, y: 140 }),
-      Object.freeze({ x: 632, y: 140 }),
-      Object.freeze({ x: 96, y: 295 }),
-      Object.freeze({ x: 224, y: 295 }),
-      Object.freeze({ x: 576, y: 295 }),
-      Object.freeze({ x: 704, y: 295 }),
-      Object.freeze({ x: 168, y: 420 }),
-      Object.freeze({ x: 632, y: 420 }),
-      Object.freeze({ x: 110, y: 515 }),
-      Object.freeze({ x: 400, y: 494 }),
-      Object.freeze({ x: 690, y: 515 }),
-    ]),
   }),
   hazards: Object.freeze({
     radius: 18,
-    // Strategically placed electric hazards guarding lanes between coin clusters
-    layout: Object.freeze([
-      Object.freeze({ x: 400, y: 124 }),
-      Object.freeze({ x: 295, y: 195 }),
-      Object.freeze({ x: 505, y: 195 }),
-      Object.freeze({ x: 295, y: 405 }),
-      Object.freeze({ x: 505, y: 405 }),
-    ]),
   }),
+  levels: Object.freeze([
+    Object.freeze({
+      id: 1,
+      name: 'Magnetic Warmup',
+      playerStart: Object.freeze({ x: 400, y: 340 }),
+      // Guided coin trails that teach 4-way movement and safe lane navigation
+      coins: Object.freeze([
+        // Immediate cross around spawn so first pickups happen within seconds
+        Object.freeze({ x: 310, y: 340 }),
+        Object.freeze({ x: 490, y: 340 }),
+        Object.freeze({ x: 400, y: 245 }),
+        Object.freeze({ x: 400, y: 435 }),
+        // Safe left & right wing trails
+        Object.freeze({ x: 136, y: 340 }),
+        Object.freeze({ x: 136, y: 462 }),
+        Object.freeze({ x: 664, y: 340 }),
+        Object.freeze({ x: 664, y: 462 }),
+        // Upper reward row guiding players around the 2 beginner hazards
+        Object.freeze({ x: 136, y: 96 }),
+        Object.freeze({ x: 300, y: 96 }),
+        Object.freeze({ x: 500, y: 96 }),
+        Object.freeze({ x: 664, y: 96 }),
+      ]),
+      // Low hazard count (2) placed symmetrically with generous clearance
+      hazards: Object.freeze([
+        Object.freeze({ x: 224, y: 196 }),
+        Object.freeze({ x: 576, y: 196 }),
+      ]),
+    }),
+  ]),
   // Symmetric decorative metallic platforms (kept cool-toned for foreground clarity)
   platforms: Object.freeze([
     Object.freeze({ x: 86, y: 152, w: 164, h: 18 }),
@@ -110,10 +114,12 @@ const ctx = dom.canvas ? dom.canvas.getContext('2d', { alpha: false }) : null;
 
 const state = {
   phase: 'menu', // 'menu' | 'playing' | 'gameover'
+  currentLevelIndex: 0,
+  levelBannerTimer: 0,
   score: 0,
   bestScore: 0,
   coinsCollected: 0,
-  totalCoins: CONFIG.coins.layout.length,
+  totalCoins: CONFIG.levels[0].coins.length,
   dpr: 1,
   lastTimestamp: 0,
   deltaTime: 0,
@@ -134,11 +140,18 @@ const state = {
 };
 
 /**
- * Create the charged electric hazards placed strategically across the arena.
+ * Return the active level configuration object.
  */
-function createHazards() {
-  const { radius, layout } = CONFIG.hazards;
-  return layout.map((pos, index) => ({
+function getCurrentLevel() {
+  return CONFIG.levels[state.currentLevelIndex] || CONFIG.levels[0];
+}
+
+/**
+ * Create the charged electric hazards for the given level layout.
+ */
+function createHazards(level = getCurrentLevel()) {
+  const { radius } = CONFIG.hazards;
+  return level.hazards.map((pos, index) => ({
     x: pos.x,
     y: pos.y,
     radius,
@@ -148,12 +161,11 @@ function createHazards() {
 }
 
 /**
- * Create the initial set of collectible golden coins distributed evenly
- * across the playable arena.
+ * Create the collectible golden coins for the given level layout.
  */
-function createCoins() {
-  const { radius, value, layout } = CONFIG.coins;
-  return layout.map((pos, index) => ({
+function createCoins(level = getCurrentLevel()) {
+  const { radius, value } = CONFIG.coins;
+  return level.coins.map((pos, index) => ({
     x: pos.x,
     y: pos.y,
     vx: 0,
@@ -163,6 +175,22 @@ function createCoins() {
     phase: index * 0.55,
     collected: false,
   }));
+}
+
+/**
+ * Load a level by index, positioning the player, coins, and hazards.
+ */
+function loadLevel(levelIndex = 0) {
+  state.currentLevelIndex = Math.max(0, Math.min(levelIndex, CONFIG.levels.length - 1));
+  const level = getCurrentLevel();
+
+  state.player = createPlayer(level.playerStart);
+  clampPlayerToBounds(state.player);
+  state.coins = createCoins(level);
+  state.hazards = createHazards(level);
+  state.totalCoins = state.coins.length;
+  state.coinsCollected = 0;
+  state.levelBannerTimer = 2.4;
 }
 
 const MOVEMENT_KEYS = Object.freeze({
@@ -216,11 +244,11 @@ function getMovementDirection() {
  * Create or reset the player magnet entity at the center of the arena,
  * ready for movement controls and magnetic attraction mechanics.
  */
-function createPlayer() {
+function createPlayer(startPos) {
   const { startX, startY, radius, magnetRadius, speed } = CONFIG.player;
   return {
-    x: startX,
-    y: startY,
+    x: startPos ? startPos.x : startX,
+    y: startPos ? startPos.y : startY,
     vx: 0,
     vy: 0,
     radius,
@@ -790,17 +818,12 @@ function setPhase(nextPhase) {
 
   if (isPlaying) {
     state.score = 0;
-    state.coinsCollected = 0;
-    state.player = createPlayer();
-    clampPlayerToBounds(state.player);
-    state.coins = createCoins();
-    state.hazards = createHazards();
-    state.totalCoins = state.coins.length;
     state.collectEffects = [];
     state.hitEffects = [];
     state.floatingTexts = [];
     state.hitFlash = 0;
     state.screenShake = 0;
+    loadLevel(0);
     updateHud();
   }
 
@@ -1088,6 +1111,10 @@ function drawCollectEffects() {
  */
 function update(dt) {
   state.elapsedTime += dt;
+
+  if (state.levelBannerTimer > 0) {
+    state.levelBannerTimer = Math.max(0, state.levelBannerTimer - dt);
+  }
 
   if (state.phase === 'playing') {
     updatePlayer(dt);
@@ -1566,6 +1593,36 @@ function drawPlayerMagnet() {
 /**
  * Render the current frame to the 2D canvas.
  */
+/**
+ * Draw the subtle active level label and temporary intro banner.
+ */
+function drawLevelOverlay() {
+  const level = getCurrentLevel();
+
+  ctx.save();
+  // Corner level tag
+  ctx.font = '800 12px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = 'rgba(125, 211, 252, 0.72)';
+  ctx.fillText(`LEVEL ${level.id}  •  ${level.name.toUpperCase()}`, 32, 30);
+
+  // Brief fade-out welcome banner at the start of Level 1
+  if (state.levelBannerTimer > 0) {
+    const alpha = Math.min(1, state.levelBannerTimer / 0.8);
+    ctx.globalAlpha = alpha;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fef08a';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.75)';
+    ctx.shadowBlur = 10;
+    ctx.font = '900 26px system-ui, -apple-system, sans-serif';
+    ctx.fillText(`LEVEL ${level.id}: ${level.name.toUpperCase()}`, CONFIG.width / 2, 168);
+  }
+
+  ctx.restore();
+}
+
 function render() {
   clearCanvas();
 
@@ -1585,6 +1642,7 @@ function render() {
     drawHazards();
     drawPlayerMagnet();
     drawCollectEffects();
+    drawLevelOverlay();
   }
 
   ctx.restore();
@@ -1722,10 +1780,7 @@ function init() {
   }
 
   configureCanvas();
-  state.player = createPlayer();
-  clampPlayerToBounds(state.player);
-  state.coins = createCoins();
-  state.hazards = createHazards();
+  loadLevel(0);
   createAmbientParticles();
   updateHud();
   bindEvents();
