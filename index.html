@@ -3,19 +3,49 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Coin Magnet</title>
+  <title>Coin Magnet — Arcade Game</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <!-- Decorative modern arcade backdrop -->
+  <div class="bg-decor" aria-hidden="true">
+    <div class="bg-orb bg-orb--cyan"></div>
+    <div class="bg-orb bg-orb--magenta"></div>
+    <div class="bg-orb bg-orb--gold"></div>
+    <div class="bg-grid"></div>
+  </div>
+
   <main class="game-shell">
+    <!-- Top Arcade HUD Bar -->
     <header class="game-header">
-      <h1 class="game-title">Coin Magnet</h1>
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="24" height="24" fill="none">
+            <path d="M8 6v10a8 8 0 0 0 16 0V6" stroke="#ff4d6d" stroke-width="5" stroke-linecap="butt"/>
+            <rect x="5.5" y="4" width="5" height="5" rx="1" fill="#e2e8f0"/>
+            <rect x="21.5" y="4" width="5" height="5" rx="1" fill="#e2e8f0"/>
+            <circle cx="16" cy="14" r="4" fill="#facc15" stroke="#fef08a" stroke-width="1.5"/>
+          </svg>
+        </span>
+        <span class="brand-name">Coin Magnet</span>
+      </div>
+
       <div class="hud" id="hud" aria-label="Game status">
-        <span class="hud-item">Score: <strong id="scoreDisplay">0</strong></span>
-        <span class="hud-item">Best: <strong id="bestScoreDisplay">0</strong></span>
+        <div class="hud-pill hud-pill--score">
+          <span class="hud-label">Score</span>
+          <strong class="hud-value" id="scoreDisplay">0</strong>
+        </div>
+        <div class="hud-pill hud-pill--best">
+          <span class="hud-label">Best</span>
+          <strong class="hud-value" id="bestScoreDisplay">0</strong>
+        </div>
+        <button type="button" class="btn-menu" id="menuButton" aria-label="Back to menu" hidden>
+          Menu
+        </button>
       </div>
     </header>
 
+    <!-- Single-Screen 2D Canvas Stage -->
     <section class="canvas-stage" aria-label="Coin Magnet game canvas">
       <canvas id="gameCanvas" width="800" height="600">
         Your browser does not support the HTML5 Canvas element.
@@ -23,9 +53,104 @@
     </section>
 
     <footer class="game-footer">
-      <p class="hint">Single-screen 2D Canvas setup ready.</p>
+      <p class="hint">Built with HTML5 Canvas &bull; Best experienced in any modern browser</p>
     </footer>
   </main>
+
+  <!-- Attractive Arcade Start Overlay (responsive across all screen sizes) -->
+  <div class="ui-overlay" id="startOverlay" role="dialog" aria-modal="true" aria-labelledby="gameTitle">
+    <div class="menu-panel">
+      <div class="emblem" aria-hidden="true">
+        <svg viewBox="0 0 120 96" width="96" height="76" fill="none">
+          <!-- Energy field arcs -->
+          <path d="M36 48a24 24 0 0 1 48 0" stroke="#22d3ee" stroke-width="2.5" stroke-dasharray="4 6" stroke-linecap="round" opacity="0.85"/>
+          <path d="M26 48a34 34 0 0 1 68 0" stroke="#a855f7" stroke-width="2" stroke-dasharray="3 7" stroke-linecap="round" opacity="0.65"/>
+          <!-- Horseshoe magnet -->
+          <path d="M34 52v14a26 26 0 0 0 52 0V52" stroke="url(#magnetGrad)" stroke-width="14" stroke-linecap="butt"/>
+          <rect x="27" y="42" width="14" height="12" rx="2" fill="#f1f5f9"/>
+          <rect x="79" y="42" width="14" height="12" rx="2" fill="#f1f5f9"/>
+          <!-- Golden coin pulled into center -->
+          <circle cx="60" cy="24" r="16" fill="url(#coinGrad)" stroke="#fef08a" stroke-width="3"/>
+          <text x="60" y="30" text-anchor="middle" fill="#854d0e" font-size="18" font-weight="900" font-family="system-ui, sans-serif">$</text>
+          <!-- Sparkles -->
+          <path d="M18 22l2 5 5 2-5 2-2 5-2-5-5-2 5-2 2-5z" fill="#22d3ee"/>
+          <path d="M102 18l1.6 4 4 1.6-4 1.6-1.6 4-1.6-4-4-1.6 4-1.6 1.6-4z" fill="#facc15"/>
+          <defs>
+            <linearGradient id="magnetGrad" x1="34" y1="52" x2="86" y2="86" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#ff3b6b"/>
+              <stop offset="50%" stop-color="#f43f5e"/>
+              <stop offset="100%" stop-color="#c026d3"/>
+            </linearGradient>
+            <linearGradient id="coinGrad" x1="46" y1="10" x2="74" y2="38" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#fde047"/>
+              <stop offset="55%" stop-color="#facc15"/>
+              <stop offset="100%" stop-color="#ea580c"/>
+            </linearGradient>
+          </defs>
+        </svg>
+      </div>
+
+      <p class="eyebrow">Arcade Edition</p>
+      <h1 class="game-title" id="gameTitle">COIN MAGNET</h1>
+      <p class="tagline">Pull in every shiny coin, dodge the hazards, and rack up a record score!</p>
+
+      <div class="cta-row">
+        <button type="button" class="btn-start" id="startButton">
+          <span class="btn-start__icon" aria-hidden="true">&#9654;</span>
+          <span>Start Game</span>
+        </button>
+      </div>
+
+      <section class="instructions" aria-labelledby="instructionsHeading">
+        <h2 class="instructions-title" id="instructionsHeading">How to Play</h2>
+        <div class="instructions-grid">
+          <article class="instruction-card">
+            <span class="instruction-badge instruction-badge--cyan" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 9l-3 3 3 3"/>
+                <path d="M9 5l3-3 3 3"/>
+                <path d="M15 19l-3 3-3-3"/>
+                <path d="M19 9l3 3-3 3"/>
+                <path d="M2 12h20"/>
+                <path d="M12 2v20"/>
+              </svg>
+            </span>
+            <div>
+              <h3>Move</h3>
+              <p>Use <kbd>Arrows</kbd> / <kbd>WASD</kbd>, mouse, or touch to steer.</p>
+            </div>
+          </article>
+
+          <article class="instruction-card">
+            <span class="instruction-badge instruction-badge--gold" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2">
+                <circle cx="12" cy="12" r="8"/>
+                <path d="M12 8v8M9.5 10.5c0-1 1.1-1.5 2.5-1.5s2.5.6 2.5 1.5-1.1 1.3-2.5 1.5-2.5.6-2.5 1.5 1.1 1.5 2.5 1.5 2.5-.5 2.5-1.5" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <div>
+              <h3>Attract Coins</h3>
+              <p>Sweep close to magnetize golden coins and score points.</p>
+            </div>
+          </article>
+
+          <article class="instruction-card">
+            <span class="instruction-badge instruction-badge--pink" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3l9 16H3L12 3z"/>
+                <path d="M12 9v4"/>
+                <circle cx="12" cy="16" r="0.6" fill="currentColor"/>
+              </svg>
+            </span>
+            <div>
+              <h3>Stay Alive</h3>
+              <p>Avoid hazards and keep your streak alive for higher scores.</p>
+            </div>
+          </article>
+        </div>
+      </section>
+    </div>
+  </div>
 
   <noscript>
     <p class="noscript-warning">JavaScript is required to run Coin Magnet.</p>
