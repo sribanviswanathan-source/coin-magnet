@@ -104,6 +104,8 @@ const state = {
   envCanvas: null,
   player: null,
   coins: [],
+  collectEffects: [],
+  floatingTexts: [],
   keysDown: new Set(),
 };
 
@@ -726,9 +728,13 @@ function setPhase(nextPhase) {
   const isMenu = nextPhase === 'menu';
 
   if (!isMenu) {
+    state.score = 0;
     state.player = createPlayer();
     clampPlayerToBounds(state.player);
     state.coins = createCoins();
+    state.collectEffects = [];
+    state.floatingTexts = [];
+    updateHud();
   }
 
   if (dom.startOverlay) {
@@ -748,6 +754,148 @@ function setPhase(nextPhase) {
 }
 
 /**
+ * Spawn an expanding golden ring, spark burst, and floating score popup
+ * when a coin is collected.
+ */
+function spawnCoinCollectEffect(x, y, value) {
+  const sparkCount = 10;
+  const sparks = Array.from({ length: sparkCount }, (_, i) => {
+    const angle = (Math.PI * 2 * i) / sparkCount + (Math.random() - 0.5) * 0.4;
+    const speed = 65 + Math.random() * 95;
+    return {
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      radius: 2.2 + Math.random() * 2.2,
+      color: i % 2 === 0 ? '#fef08a' : '#f59e0b',
+    };
+  });
+
+  state.collectEffects.push({
+    x,
+    y,
+    life: 0,
+    duration: 0.45,
+    sparks,
+  });
+
+  state.floatingTexts.push({
+    x,
+    y: y - 8,
+    text: `+${value}`,
+    life: 0,
+    duration: 0.65,
+  });
+}
+
+/**
+ * Check circle-to-circle collisions between the player magnet and coins.
+ * Removes collected coins, updates score, and triggers visual feedback.
+ */
+function checkCoinCollisions() {
+  const player = state.player;
+  if (!player) {
+    return;
+  }
+
+  let collectedAny = false;
+
+  for (const coin of state.coins) {
+    if (coin.collected) {
+      continue;
+    }
+
+    const dx = coin.x - player.x;
+    const dy = coin.y - player.y;
+    const hitDistance = player.radius + coin.radius;
+
+    if (dx * dx + dy * dy <= hitDistance * hitDistance) {
+      coin.collected = true;
+      state.score += coin.value;
+      if (state.score > state.bestScore) {
+        state.bestScore = state.score;
+      }
+      spawnCoinCollectEffect(coin.x, coin.y, coin.value);
+      collectedAny = true;
+    }
+  }
+
+  if (collectedAny) {
+    state.coins = state.coins.filter((coin) => !coin.collected);
+    updateHud();
+  }
+}
+
+/**
+ * Advance coin collection bursts and floating score popups.
+ */
+function updateCollectEffects(dt) {
+  for (const effect of state.collectEffects) {
+    effect.life += dt;
+    const damping = Math.exp(-5 * dt);
+    for (const spark of effect.sparks) {
+      spark.x += spark.vx * dt;
+      spark.y += spark.vy * dt;
+      spark.vx *= damping;
+      spark.vy *= damping;
+    }
+  }
+  state.collectEffects = state.collectEffects.filter((e) => e.life < e.duration);
+
+  for (const popup of state.floatingTexts) {
+    popup.life += dt;
+    popup.y -= 48 * dt;
+  }
+  state.floatingTexts = state.floatingTexts.filter((p) => p.life < p.duration);
+}
+
+/**
+ * Render expanding golden rings, sparks, and floating score text popups.
+ */
+function drawCollectEffects() {
+  ctx.save();
+
+  for (const effect of state.collectEffects) {
+    const progress = Math.min(1, effect.life / effect.duration);
+    const alpha = 1 - progress;
+
+    // Expanding golden shockwave ring
+    ctx.globalAlpha = alpha * 0.85;
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = Math.max(1, 3.2 * (1 - progress));
+    ctx.beginPath();
+    ctx.arc(effect.x, effect.y, 12 + progress * 34, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Radial spark burst
+    for (const spark of effect.sparks) {
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = spark.color;
+      ctx.beginPath();
+      ctx.arc(spark.x, spark.y, Math.max(0.5, spark.radius * (1 - progress * 0.65)), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Floating "+10" score popups
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '900 18px system-ui, -apple-system, sans-serif';
+  for (const popup of state.floatingTexts) {
+    const progress = Math.min(1, popup.life / popup.duration);
+    ctx.globalAlpha = 1 - progress;
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.strokeText(popup.text, popup.x, popup.y);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillText(popup.text, popup.x, popup.y);
+  }
+
+  ctx.restore();
+}
+
+/**
  * Advance simulation state by delta time (in seconds).
  */
 function update(dt) {
@@ -755,6 +903,8 @@ function update(dt) {
 
   if (state.phase === 'playing') {
     updatePlayer(dt);
+    checkCoinCollisions();
+    updateCollectEffects(dt);
   }
 
   const minBound = CONFIG.frameInset + 4;
@@ -1127,6 +1277,7 @@ function render() {
   if (state.phase === 'playing') {
     drawCoins();
     drawPlayerMagnet();
+    drawCollectEffects();
   }
 }
 
