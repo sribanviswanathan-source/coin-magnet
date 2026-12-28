@@ -108,6 +108,13 @@ const dom = {
   finalScore: document.getElementById('finalScoreDisplay'),
   finalCoins: document.getElementById('finalCoinsDisplay'),
   finalBest: document.getElementById('finalBestDisplay'),
+  levelCompleteOverlay: document.getElementById('levelCompleteOverlay'),
+  levelCompleteTitle: document.getElementById('levelCompleteTitle'),
+  nextLevelButton: document.getElementById('nextLevelButton'),
+  levelCompleteMenuButton: document.getElementById('levelCompleteMenuButton'),
+  clearScore: document.getElementById('clearScoreDisplay'),
+  clearCoins: document.getElementById('clearCoinsDisplay'),
+  clearBest: document.getElementById('clearBestDisplay'),
 };
 
 const ctx = dom.canvas ? dom.canvas.getContext('2d', { alpha: false }) : null;
@@ -808,22 +815,26 @@ function updateHud(animate = false) {
 /**
  * Switch UI between the Start Menu overlay and the active canvas arena.
  */
-function setPhase(nextPhase) {
+function setPhase(nextPhase, options = {}) {
   state.phase = nextPhase;
   clearInputKeys();
 
   const isMenu = nextPhase === 'menu';
   const isPlaying = nextPhase === 'playing';
   const isGameOver = nextPhase === 'gameover';
+  const isLevelComplete = nextPhase === 'levelcomplete';
 
   if (isPlaying) {
-    state.score = 0;
+    const levelIndex = typeof options.levelIndex === 'number' ? options.levelIndex : 0;
+    if (options.resetScore !== false) {
+      state.score = 0;
+    }
     state.collectEffects = [];
     state.hitEffects = [];
     state.floatingTexts = [];
     state.hitFlash = 0;
     state.screenShake = 0;
-    loadLevel(0);
+    loadLevel(levelIndex);
     updateHud();
   }
 
@@ -842,6 +853,18 @@ function setPhase(nextPhase) {
     dom.gameOverOverlay.setAttribute('aria-hidden', String(!isGameOver));
   }
 
+  if (dom.levelCompleteOverlay) {
+    if (isLevelComplete) {
+      const level = getCurrentLevel();
+      if (dom.levelCompleteTitle) dom.levelCompleteTitle.textContent = `LEVEL ${level.id} COMPLETED`;
+      if (dom.clearScore) dom.clearScore.textContent = String(state.score);
+      if (dom.clearCoins) dom.clearCoins.textContent = `${state.coinsCollected}/${state.totalCoins}`;
+      if (dom.clearBest) dom.clearBest.textContent = String(state.bestScore);
+    }
+    dom.levelCompleteOverlay.classList.toggle('is-hidden', !isLevelComplete);
+    dom.levelCompleteOverlay.setAttribute('aria-hidden', String(!isLevelComplete));
+  }
+
   if (dom.menuButton) {
     dom.menuButton.hidden = isMenu;
   }
@@ -850,6 +873,8 @@ function setPhase(nextPhase) {
     dom.startButton.focus({ preventScroll: true });
   } else if (isGameOver && dom.retryButton) {
     dom.retryButton.focus({ preventScroll: true });
+  } else if (isLevelComplete && dom.nextLevelButton) {
+    dom.nextLevelButton.focus({ preventScroll: true });
   } else if (isPlaying && document.activeElement instanceof HTMLElement) {
     document.activeElement.blur();
   }
@@ -927,6 +952,10 @@ function checkCoinCollisions() {
   if (collectedAny) {
     state.coins = state.coins.filter((coin) => !coin.collected);
     updateHud(true);
+
+    if (state.coins.length === 0) {
+      setPhase('levelcomplete');
+    }
   }
 }
 
@@ -1637,7 +1666,7 @@ function render() {
   drawEnvironmentEffects();
   drawAmbientParticles();
 
-  if (state.phase === 'playing' || state.phase === 'gameover') {
+  if (state.phase === 'playing' || state.phase === 'gameover' || state.phase === 'levelcomplete') {
     drawCoins();
     drawHazards();
     drawPlayerMagnet();
@@ -1729,6 +1758,23 @@ function bindEvents() {
 
   if (dom.gameOverMenuButton) {
     dom.gameOverMenuButton.addEventListener('click', () => {
+      setPhase('menu');
+    });
+  }
+
+  if (dom.nextLevelButton) {
+    dom.nextLevelButton.addEventListener('click', () => {
+      const nextIndex = state.currentLevelIndex + 1;
+      const hasNextLevel = nextIndex < CONFIG.levels.length;
+      setPhase('playing', {
+        levelIndex: hasNextLevel ? nextIndex : 0,
+        resetScore: !hasNextLevel,
+      });
+    });
+  }
+
+  if (dom.levelCompleteMenuButton) {
+    dom.levelCompleteMenuButton.addEventListener('click', () => {
       setPhase('menu');
     });
   }

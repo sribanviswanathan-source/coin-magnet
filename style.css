@@ -879,3 +879,53 @@ kbd {
   outline: 3px solid var(--accent-cyan);
   outline-offset: 3px;
 }
+
+/* --------------------------------------------------------------------------
+   Level Completed Panel
+   -------------------------------------------------------------------------- */
+
+.menu-panel--success {
+  max-width: 520px;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(16, 185, 129, 0.24) 0%, transparent 58%),
+    var(--bg-panel);
+  border-color: rgba(52, 211, 153, 0.36);
+}
+
+.menu-panel--success::before {
+  background: linear-gradient(90deg, #34d399, #facc15, #22d3ee, #34d399);
+  background-size: 200% 100%;
+}
+
+.success-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 12px;
+  border-radius: 50%;
+  color: #fef9c3;
+  background: radial-gradient(circle, rgba(250, 204, 21, 0.48), rgba(16, 185, 129, 0.55));
+  border: 2px solid rgba(250, 204, 21, 0.72);
+  box-shadow: 0 0 28px rgba(52, 211, 153, 0.42);
+}
+
+.eyebrow--success {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(52, 211, 153, 0.42);
+}
+
+.success-title {
+  font-size: clamp(1.85rem, 5.2vw, 2.75rem);
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  background: linear-gradient(180deg, #fef9c3 0%, #fde047 45%, #34d399 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 8px 22px rgba(52, 211, 153, 0.32));
+  margin-bottom: 10px;
+}

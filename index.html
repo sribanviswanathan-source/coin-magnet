@@ -163,6 +163,45 @@
     </div>
   </div>
 
+  <!-- Level Completed Overlay -->
+  <div class="ui-overlay is-hidden" id="levelCompleteOverlay" role="dialog" aria-modal="true" aria-labelledby="levelCompleteTitle" aria-hidden="true">
+    <div class="menu-panel menu-panel--success">
+      <div class="success-badge" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
+        </svg>
+      </div>
+      <p class="eyebrow eyebrow--success">Stage Clear</p>
+      <h2 class="success-title" id="levelCompleteTitle">LEVEL 1 COMPLETED</h2>
+      <p class="tagline" id="levelCompleteMessage">Awesome work! You collected every coin. Ready for the next challenge?</p>
+
+      <div class="result-stats" aria-label="Level completion stats">
+        <div class="result-stat">
+          <span class="result-stat__label">Score</span>
+          <strong class="result-stat__value" id="clearScoreDisplay">0</strong>
+        </div>
+        <div class="result-stat">
+          <span class="result-stat__label">Coins</span>
+          <strong class="result-stat__value" id="clearCoinsDisplay">12/12</strong>
+        </div>
+        <div class="result-stat">
+          <span class="result-stat__label">Best</span>
+          <strong class="result-stat__value result-stat__value--gold" id="clearBestDisplay">0</strong>
+        </div>
+      </div>
+
+      <div class="cta-row cta-row--split">
+        <button type="button" class="btn-start" id="nextLevelButton">
+          <span class="btn-start__icon" aria-hidden="true">&#10140;</span>
+          <span>Next Level</span>
+        </button>
+        <button type="button" class="btn-secondary" id="levelCompleteMenuButton">
+          Main Menu
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Game Over Overlay -->
   <div class="ui-overlay is-hidden" id="gameOverOverlay" role="dialog" aria-modal="true" aria-labelledby="gameOverTitle" aria-hidden="true">
     <div class="menu-panel menu-panel--danger">
